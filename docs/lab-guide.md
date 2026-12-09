@@ -255,8 +255,8 @@ The simulator uptime increases while its agent is running and resets
 when the agent restarts. Previously collected snapshots remain stored
 in PostgreSQL.
 
-This laboratory validates SNMP system information. Interface traffic,
-bandwidth counters, and interface status collection are future extensions.
+This laboratory validates SNMP system information and interface counter
+collection. Traffic-rate calculation remains a future extension.
 
 ### Inspect simulator health
 
@@ -265,3 +265,32 @@ bandwidth counters, and interface status collection are future extensions.
 
 Stopping the laboratory stops all three services. Removing containers
 preserves PostgreSQL data but recreates the SNMP agent on the next start.
+
+## SNMP interface samples
+
+The scheduler discovers interfaces through IF-MIB and collects:
+
+- interface index and description;
+- interface name, falling back to the description when absent;
+- operational status (`1` means up and `2` means down);
+- 64-bit inbound and outbound octet counters.
+
+Collection is limited to 128 interfaces per device and eight concurrent
+devices. Devices without the required Counter64 columns are skipped;
+missing data is never replaced with zero.
+
+Each device collection is saved in one transaction with a shared UTC
+timestamp. A failed device collection does not block other devices.
+
+Counters are stored as PostgreSQL `NUMERIC(20, 0)` to preserve the full
+unsigned 64-bit range.
+
+Inspect samples with:
+
+    .\scripts\lab-status.ps1 -MetricLimit 2
+
+The limit applies separately to each device and interface.
+
+These values are cumulative counters, not bytes per second. They may reset
+when the agent restarts. Rate calculation must account for counter resets,
+agent uptime, and elapsed time between samples.

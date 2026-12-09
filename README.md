@@ -242,7 +242,7 @@ profile. The start script launches it alongside PostgreSQL and the backend.
 Register its private Docker address `172.30.250.10` through the device API
 to collect system snapshots and SNMP collection events automatically.
 
-The status script reports recent snapshots per device. The simulator's
+The status script reports system snapshots and interface samples, including operational status and 64-bit traffic counters. The simulator's
 published UDP port is restricted to `127.0.0.1:1161`.
 
 See [the SNMP laboratory guide](docs/lab-guide.md#snmp-simulation-laboratory)
@@ -394,11 +394,11 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-10-12 15:23 UTC_
+_Last automation run: 2026-12-09 21:32 UTC_
 
 ### ✅ Automated Quality
 
-- **Tests:** 489 passed
+- **Tests:** 502 passed
 - **Warnings:** 2
 - **CI:** GitHub Actions
 - **Security:** CodeQL
@@ -406,7 +406,8 @@ _Last automation run: 2026-10-12 15:23 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- 🐛 **docker** — forward shutdown signals to backend
+- ✨ **snmp** — collect and persist interface counters
+- 🐛 **docker** — forward shutdown signals to backend (#82)
 - ✨ **lab** — add SNMP simulation agent (#81)
 - ✨ **lab** — add reproducible real-device workflow (#80)
 - ✨ **monitoring** — confirm device status transitions (#79)
@@ -414,7 +415,6 @@ _Last automation run: 2026-10-12 15:23 UTC_
 - 🐛 **alerts** — reconcile availability lifecycles (#76)
 - 🐛 **monitoring** — reject failed ping responses (#75)
 - 🐛 **monitoring** — persist scheduler ping metrics (#74)
-- 🧪 **alerts** — cover predictive persistence (#73)
 
 ### 📸 Automated Screenshots
 

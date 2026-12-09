@@ -1,0 +1,59 @@
+"""Periodic interface collection with isolated device transactions."""
+
+import asyncio
+from datetime import UTC, datetime
+
+from app.core.logging import logger
+from app.db.session import SessionLocal
+from app.repositories.device_repository import DeviceRepository
+from app.repositories.device_snmp_interface_sample_repository import (
+    DeviceSNMPInterfaceSampleRepository,
+)
+from app.services.snmp_interface_service import SNMPInterfaceService
+
+
+async def collect_snmp_interface_samples_async() -> None:
+    with SessionLocal() as db:
+        devices = [
+            (device.id, str(device.ip_address))
+            for device in DeviceRepository.get_all(db)
+        ]
+
+    semaphore = asyncio.Semaphore(8)
+
+    async def collect(device_id: int, ip_address: str) -> None:
+        async with semaphore:
+            try:
+                interfaces = await SNMPInterfaceService.get_interfaces(ip_address)
+                if not interfaces:
+                    return
+
+                collected_at = datetime.now(UTC)
+                with SessionLocal() as db:
+                    DeviceSNMPInterfaceSampleRepository.add_collection(
+                        db=db,
+                        device_id=device_id,
+                        interfaces=interfaces,
+                        collected_at=collected_at,
+                    )
+                    db.commit()
+
+                logger.info(
+                    "SNMP interface samples collected for device %s: %s",
+                    device_id,
+                    len(interfaces),
+                )
+            except Exception as error:
+                logger.info(
+                    "SNMP interface collection unavailable for device %s: %s",
+                    device_id,
+                    error,
+                )
+
+    await asyncio.gather(
+        *(collect(device_id, ip_address) for device_id, ip_address in devices)
+    )
+
+
+def collect_snmp_interface_samples() -> None:
+    asyncio.run(collect_snmp_interface_samples_async())
