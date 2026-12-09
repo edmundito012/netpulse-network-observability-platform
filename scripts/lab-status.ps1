@@ -140,6 +140,34 @@ ORDER BY device_id, collected_at DESC, id DESC;
     }
 
     Write-Host ""
+    Write-Host "===== RECENT SNMP INTERFACE SAMPLES ====="
+
+    docker compose --profile lab exec -T postgres `
+        psql `
+        -U $databaseUser `
+        -d $DatabaseName `
+        -P pager=off `
+        -c @"
+WITH ranked_samples AS (
+    SELECT *,
+        ROW_NUMBER() OVER (
+            PARTITION BY device_id, interface_index
+            ORDER BY collected_at DESC, id DESC
+        ) AS row_number
+    FROM device_snmp_interface_samples
+)
+SELECT device_id, interface_index, name, oper_status,
+       in_octets, out_octets, collected_at
+FROM ranked_samples
+WHERE row_number <= $MetricLimit
+ORDER BY device_id, interface_index, collected_at DESC, id DESC;
+"@
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "The SNMP interface query failed."
+    }
+
+    Write-Host ""
     Write-Host "===== ACTIVE ALERTS ====="
 
     docker compose --profile lab exec -T postgres `

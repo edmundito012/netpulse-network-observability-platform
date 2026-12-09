@@ -48,6 +48,9 @@ from app.services.latency_alert_service import (
     LatencyAlertService,
 )
 from app.services.monitoring_service import MonitoringService
+from app.services.snmp_interface_collection_service import (
+    collect_snmp_interface_samples,
+)
 from app.services.snmp_service import SNMPService
 
 scheduler = BackgroundScheduler()
@@ -425,6 +428,16 @@ def start_scheduler():
         "interval",
         seconds=settings.MONITOR_INTERVAL_SECONDS,
         id="monitor_devices",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    scheduler.add_job(
+        collect_snmp_interface_samples,
+        "interval",
+        seconds=settings.SNMP_INTERVAL_SECONDS,
+        id="collect_snmp_interface_samples",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

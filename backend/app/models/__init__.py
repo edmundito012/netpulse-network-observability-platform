@@ -21,6 +21,7 @@ from app.models.device_event import (
     DeviceEventType,
 )
 from app.models.device_metric import DeviceMetric
+from app.models.device_snmp_interface_sample import DeviceSNMPInterfaceSample
 from app.models.device_snmp_system_snapshot import (
     DeviceSNMPSystemSnapshot,
 )
@@ -58,6 +59,7 @@ __all__ = [
     "DeviceEvent",
     "DeviceEventType",
     "DeviceMetric",
+    "DeviceSNMPInterfaceSample",
     "DeviceSNMPSystemSnapshot",
     "DeviceStatus",
     "Incident",

@@ -1,4 +1,8 @@
+from ipaddress import IPv6Address
 from uuid import uuid4
+
+import pytest
+from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.models.alert import AlertSeverity, AlertStatus
@@ -6,36 +10,41 @@ from app.models.device import Device, DeviceStatus
 from app.services.alert_service import AlertService
 
 
-def create_test_device():
-    db = SessionLocal()
+@pytest.fixture
+def packet_loss_device():
+    with SessionLocal() as configured_session:
+        engine = configured_session.get_bind()
 
-    unique_id = uuid4().hex
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        db = Session(
+            bind=connection,
+            join_transaction_mode="create_savepoint",
+        )
 
-    device = Device(
-        name=f"Packet Loss Test Device {unique_id}",
-        ip_address=f"10.30.{int(unique_id[:2], 16)}.{int(unique_id[2:4], 16)}",
-        hostname=f"packet-loss-{unique_id}",
-        device_type="router",
-        location="test-lab",
-        status=DeviceStatus.ONLINE,
-    )
+        try:
+            unique_id = uuid4()
+            address = IPv6Address((0xFD << 120) | (unique_id.int & ((1 << 120) - 1)))
+            device = Device(
+                name=f"Packet Loss Test Device {unique_id.hex}",
+                ip_address=str(address),
+                hostname=f"packet-loss-{unique_id.hex}",
+                device_type="router",
+                location="test-lab",
+                status=DeviceStatus.ONLINE,
+            )
+            db.add(device)
+            db.commit()
+            db.refresh(device)
 
-    db.add(device)
-    db.commit()
-    db.refresh(device)
-
-    device_id = device.id
-    device_name = device.name
-
-    db.close()
-
-    return device_id, device_name
+            yield db, device.id, device.name
+        finally:
+            db.close()
+            transaction.rollback()
 
 
-def test_warning_packet_loss_alert_is_created():
-    device_id, device_name = create_test_device()
-
-    db = SessionLocal()
+def test_warning_packet_loss_alert_is_created(packet_loss_device):
+    db, device_id, device_name = packet_loss_device
 
     alert = AlertService.create_packet_loss_alert_if_needed(
         db=db,
@@ -49,13 +58,9 @@ def test_warning_packet_loss_alert_is_created():
     assert alert.status == AlertStatus.OPEN
     assert "Packet loss detected" in alert.message
 
-    db.close()
 
-
-def test_critical_packet_loss_alert_is_created():
-    device_id, device_name = create_test_device()
-
-    db = SessionLocal()
+def test_critical_packet_loss_alert_is_created(packet_loss_device):
+    db, device_id, device_name = packet_loss_device
 
     alert = AlertService.create_packet_loss_alert_if_needed(
         db=db,
@@ -69,13 +74,9 @@ def test_critical_packet_loss_alert_is_created():
     assert alert.status == AlertStatus.OPEN
     assert "Packet loss detected" in alert.message
 
-    db.close()
 
-
-def test_no_packet_loss_alert_below_threshold():
-    device_id, device_name = create_test_device()
-
-    db = SessionLocal()
+def test_no_packet_loss_alert_below_threshold(packet_loss_device):
+    db, device_id, device_name = packet_loss_device
 
     alert = AlertService.create_packet_loss_alert_if_needed(
         db=db,
@@ -85,5 +86,3 @@ def test_no_packet_loss_alert_below_threshold():
     )
 
     assert alert is None
-
-    db.close()
