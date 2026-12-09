@@ -1,7 +1,10 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.repositories.device_event_repository import DeviceEventRepository
@@ -20,6 +23,7 @@ from app.schemas.device import (
     DeviceUpdate,
 )
 from app.schemas.device_event import DeviceEventRead
+from app.schemas.device_interface_traffic import DeviceInterfaceTrafficRead
 from app.schemas.device_metric import DeviceMetricRead
 from app.schemas.device_snmp_system_snapshot import (
     DeviceSNMPSystemSnapshotRead,
@@ -38,6 +42,9 @@ from app.services.failure_risk_service import FailureRiskService
 from app.services.health_score_service import HealthScoreService
 from app.services.risk_service import (
     RiskService,
+)
+from app.services.snmp_interface_traffic_query_service import (
+    get_latest_interface_traffic,
 )
 from app.services.snmp_service import SNMPService
 
@@ -438,3 +445,36 @@ def delete_device(
 
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@router.get(
+    "/{device_id}/interfaces/traffic",
+    response_model=list[DeviceInterfaceTrafficRead],
+)
+def get_device_interface_traffic(
+    device_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.ADMIN, UserRole.OPERATOR, UserRole.VIEWER)
+    ),
+):
+    device = DeviceRepository.get_by_id(db, device_id)
+    if device is None:
+        raise HTTPException(status_code=404, detail="Device not found")
+
+    rows = get_latest_interface_traffic(db, device_id)
+    now = datetime.now(UTC)
+    stale_after_seconds = max(1, settings.SNMP_INTERVAL_SECONDS * 3)
+
+    result = []
+    for row in rows:
+        elapsed = (now - row["collected_at"]).total_seconds()
+        result.append(
+            {
+                **row,
+                "age_seconds": max(0.0, elapsed),
+                "is_stale": elapsed > stale_after_seconds,
+                "timestamp_in_future": elapsed < 0,
+            }
+        )
+    return result
