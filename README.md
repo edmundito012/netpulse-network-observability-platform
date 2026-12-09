@@ -396,11 +396,11 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-12-09 21:59 UTC_
+_Last automation run: 2026-12-09 23:03 UTC_
 
 ### ✅ Automated Quality
 
-- **Tests:** 534 passed
+- **Tests:** 549 passed
 - **Warnings:** 2
 - **CI:** GitHub Actions
 - **Security:** CodeQL
@@ -408,7 +408,8 @@ _Last automation run: 2026-12-09 21:59 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- ✨ **snmp** — calculate interface traffic rates
+- ✨ **api** — expose interface traffic freshness
+- ✨ **snmp** — calculate interface traffic ratesfeat(snmp): calculate interface traffic rates (#84)
 - ✨ **snmp** — collect and persist interface counters (#83)
 - 🐛 **docker** — forward shutdown signals to backend (#82)
 - ✨ **lab** — add SNMP simulation agent (#81)
@@ -416,7 +417,6 @@ _Last automation run: 2026-12-09 21:59 UTC_
 - ✨ **monitoring** — confirm device status transitions (#79)
 - 🐛 **auth** — prevent public role escalation (#78)
 - 🐛 **alerts** — reconcile availability lifecycles (#76)
-- 🐛 **monitoring** — reject failed ping responses (#75)
 
 ### 📸 Automated Screenshots
 

@@ -330,3 +330,31 @@ conservatively by withholding the affected rate.
 
 The calculation preserves integer counter differences before converting
 them to Decimal rates. Counter wraparound is not inferred.
+
+## Interface traffic API
+
+Authenticated ADMIN, OPERATOR, and VIEWER accounts can read:
+
+    GET /devices/{device_id}/interfaces/traffic
+    GET /api/v1/devices/{device_id}/interfaces/traffic
+
+The response is a list containing the latest available sample per
+interface, calculated inbound/outbound bps and Mbps, and freshness fields.
+
+- `collected_at`: UTC sample timestamp.
+- `age_seconds`: sample age, clamped to zero for future timestamps.
+- `is_stale`: true when age exceeds three configured SNMP intervals.
+- `timestamp_in_future`: true when the sample timestamp is ahead of API time.
+
+At the default 60-second SNMP interval, samples become stale after
+180 seconds. A sample exactly at the threshold is not stale.
+
+Decimal rates are serialized as JSON strings to preserve precision.
+Unavailable rates remain JSON null. Historical rates remain visible
+when stale; consumers must inspect the freshness flags.
+
+An existing device without interface samples returns an empty list.
+A missing device returns HTTP 404. Requests without authentication return
+HTTP 401, and unsupported roles return HTTP 403.
+
+This endpoint reads stored samples and does not trigger live SNMP polling.
