@@ -236,6 +236,8 @@ PostgreSQL, or the development API.
 See [lab-guide.md](docs/lab-guide.md) for the complete procedure.
 ### SNMP simulation
 
+Interface traffic rates are calculated in bps and Mbps from consecutive samples with continuity metadata.
+
 The laboratory includes a Net-SNMP agent in the Docker Compose `lab`
 profile. The start script launches it alongside PostgreSQL and the backend.
 

@@ -256,7 +256,7 @@ when the agent restarts. Previously collected snapshots remain stored
 in PostgreSQL.
 
 This laboratory validates SNMP system information and interface counter
-collection. Traffic-rate calculation remains a future extension.
+collection. The status report also calculates interface traffic rates.
 
 ### Inspect simulator health
 
@@ -291,6 +291,42 @@ Inspect samples with:
 
 The limit applies separately to each device and interface.
 
-These values are cumulative counters, not bytes per second. They may reset
-when the agent restarts. Rate calculation must account for counter resets,
-agent uptime, and elapsed time between samples.
+Stored octet values are cumulative counters. The traffic report derives
+bits per second from compatible consecutive samples.
+
+## SNMP interface traffic rates
+
+The laboratory status report includes the latest interface traffic in
+bits per second and decimal megabits per second.
+
+    .\scripts\lab-status.ps1 -MetricLimit 2
+
+Rates use the difference between the two latest counter samples for each
+device and interface, divided by elapsed collection time.
+
+The collector stores agent uptime and interface counter-discontinuity
+metadata. It checks uptime before and after each interface collection.
+
+A rate is unavailable when:
+
+- there is no previous sample;
+- continuity metadata is missing;
+- agent uptime decreases or does not advance between samples;
+- the interface discontinuity timestamp changes;
+- either counter decreases;
+- device identity, interface index, or interface name changes;
+- timestamps are invalid or elapsed time is not positive.
+
+Unavailable rates appear as empty fields in the PowerShell table.
+Zero means that compatible samples recorded no counter increase.
+
+Existing samples are preserved with nullable continuity metadata.
+After an observed reset, two compatible samples are needed to resume rates.
+
+Rates describe the interval ending at the displayed collection timestamp.
+The report does not currently classify stale samples or guarantee detection
+of every restart between polls. TimeTicks wraparound is handled
+conservatively by withholding the affected rate.
+
+The calculation preserves integer counter differences before converting
+them to Decimal rates. Counter wraparound is not inferred.

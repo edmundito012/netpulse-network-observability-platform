@@ -9,6 +9,16 @@ from app.services.snmp_interface_service import SNMPInterfaceService
 
 def install_agent(monkeypatch, columns, error=None, status=None):
     engine = Mock()
+    monkeypatch.setattr(
+        module,
+        "get_cmd",
+        AsyncMock(
+            side_effect=[
+                (None, 0, 0, [(None, 10000)]),
+                (None, 0, 0, [(None, 10100)]),
+            ]
+        ),
+    )
     transport = AsyncMock(return_value=object())
     calls = []
 
@@ -43,6 +53,7 @@ def interface_columns(index=7, in_octets=2**64 - 1):
         oids["name"]: {index: "eth0"},
         oids["in_octets"]: {index: in_octets},
         oids["out_octets"]: {index: 123},
+        oids["discontinuity_ticks"]: {index: 0},
     }
 
 
@@ -59,6 +70,8 @@ def test_collects_sparse_index_and_full_counter64(monkeypatch):
             "oper_status": 1,
             "in_octets": 2**64 - 1,
             "out_octets": 123,
+            "agent_uptime_ticks": 10100,
+            "discontinuity_ticks": 0,
         }
     ]
     transport.assert_awaited_once_with(
@@ -66,7 +79,7 @@ def test_collects_sparse_index_and_full_counter64(monkeypatch):
         timeout=module.settings.SNMP_TIMEOUT_SECONDS,
         retries=module.settings.SNMP_RETRIES,
     )
-    assert len(calls) == 5
+    assert len(calls) == 6
     for _, options in calls:
         assert options["lexicographicMode"] is False
         assert options["maxRows"] == 129
@@ -136,3 +149,61 @@ def test_empty_agent_returns_no_interfaces(monkeypatch):
     install_agent(monkeypatch, {})
 
     assert asyncio.run(SNMPInterfaceService.get_interfaces("192.0.2.10")) == []
+
+
+def test_rejects_agent_restart_during_collection(monkeypatch):
+    engine, _, _ = install_agent(monkeypatch, interface_columns())
+    monkeypatch.setattr(
+        module,
+        "get_cmd",
+        AsyncMock(
+            side_effect=[
+                (None, 0, 0, [(None, 10000)]),
+                (None, 0, 0, [(None, 100)]),
+            ]
+        ),
+    )
+
+    with pytest.raises(ValueError, match="uptime decreased"):
+        asyncio.run(SNMPInterfaceService.get_interfaces("192.0.2.10"))
+
+    engine.close_dispatcher.assert_called_once()
+
+
+def test_missing_discontinuity_preserves_counters(monkeypatch):
+    columns = interface_columns()
+    columns[SNMPInterfaceService.COLUMN_OIDS["discontinuity_ticks"]] = {}
+    install_agent(monkeypatch, columns)
+
+    result = asyncio.run(SNMPInterfaceService.get_interfaces("192.0.2.10"))
+
+    assert result[0]["in_octets"] == 2**64 - 1
+    assert result[0]["discontinuity_ticks"] is None
+
+
+def test_missing_uptime_preserves_counters_without_continuity(monkeypatch):
+    install_agent(monkeypatch, interface_columns())
+    monkeypatch.setattr(
+        module,
+        "get_cmd",
+        AsyncMock(return_value=(None, 0, 0, [])),
+    )
+
+    result = asyncio.run(SNMPInterfaceService.get_interfaces("192.0.2.10"))
+
+    assert result[0]["agent_uptime_ticks"] is None
+    assert result[0]["discontinuity_ticks"] == 0
+
+
+def test_uptime_request_error_closes_engine(monkeypatch):
+    engine, _, _ = install_agent(monkeypatch, interface_columns())
+    monkeypatch.setattr(
+        module,
+        "get_cmd",
+        AsyncMock(return_value=("uptime timeout", 0, 0, [])),
+    )
+
+    with pytest.raises(ValueError, match="uptime timeout"):
+        asyncio.run(SNMPInterfaceService.get_interfaces("192.0.2.10"))
+
+    engine.close_dispatcher.assert_called_once()
