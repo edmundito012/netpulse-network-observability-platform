@@ -55,6 +55,8 @@ class DeviceSNMPInterfaceSample(Base):
     oper_status = Column(Integer, nullable=False)
     in_octets = Column(Numeric(20, 0), nullable=False)
     out_octets = Column(Numeric(20, 0), nullable=False)
+    agent_uptime_ticks = Column(Numeric(10, 0), nullable=True)
+    discontinuity_ticks = Column(Numeric(10, 0), nullable=True)
     collected_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
