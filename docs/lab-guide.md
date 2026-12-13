@@ -621,3 +621,24 @@ demonstrate Internet streaming or gaming performance.
 
 Refresh reads stored data and does not trigger a monitoring cycle.
 Freshness shown in the dashboard is evaluated at request time.
+
+## Per-device SNMP settings
+
+Device creation, update and read responses expose snmp_enabled and snmp_port.
+New devices default to SNMP disabled. Existing devices remain enabled after migration.
+The port accepts integers from 1 to 65535; null uses the global SNMP_PORT.
+Updating unrelated fields preserves SNMP settings. An explicit null port restores the global fallback.
+
+Scheduled SNMP collectors skip disabled devices and count only enabled targets.
+With no enabled targets, collection returns an empty result. Ping remains independent.
+Manual system, snapshot creation and sysdescr routes return HTTP 409 when SNMP is disabled.
+Historical snapshots and interface traffic remain readable, subject to their freshness information.
+Existing authentication and role requirements remain in effect.
+Per-device community strings and SNMPv3 credentials are outside this change.
+
+### Laboratory configuration
+
+Enable SNMP on the simulator with port 1161; disable SNMP on ping-only devices.
+Configure these fields through the authenticated device update endpoint.
+The startup script preserves inventory settings and does not overwrite device configuration.
+Live validation confirmed three successful ping targets and one successful target for each SNMP task.

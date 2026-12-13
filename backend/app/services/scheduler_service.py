@@ -256,6 +256,7 @@ async def collect_snmp_for_device(device):
     try:
         system_info = await SNMPService.get_system_info(
             ip_address=device.ip_address,
+            port=device.snmp_port,
         )
 
         return {
@@ -276,7 +277,9 @@ async def collect_snmp_system_snapshots_async() -> MonitoringTaskResult:
     db: Session = SessionLocal()
 
     try:
-        devices = DeviceRepository.get_all(db)
+        devices = [
+            device for device in DeviceRepository.get_all(db) if device.snmp_enabled
+        ]
 
         snmp_results = await asyncio.gather(
             *[collect_snmp_for_device(device) for device in devices],

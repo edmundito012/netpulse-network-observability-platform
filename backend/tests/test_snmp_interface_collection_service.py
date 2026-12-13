@@ -41,13 +41,17 @@ def configure_collection(monkeypatch, responses, persistence_error=False):
         "get_all",
         Mock(
             return_value=[
-                SimpleNamespace(id=1, ip_address="192.0.2.1"),
-                SimpleNamespace(id=2, ip_address="192.0.2.2"),
+                SimpleNamespace(
+                    id=1, ip_address="192.0.2.1", snmp_enabled=True, snmp_port=None
+                ),
+                SimpleNamespace(
+                    id=2, ip_address="192.0.2.2", snmp_enabled=True, snmp_port=None
+                ),
             ]
         ),
     )
 
-    async def get_interfaces(address):
+    async def get_interfaces(address, *, port=None):
         response = responses[address]
         if isinstance(response, Exception):
             raise response
@@ -195,3 +199,55 @@ def test_collection_reports_full_success(monkeypatch):
     result = asyncio.run(module.collect_snmp_interface_samples_async())
 
     assert (result.attempted, result.succeeded, result.failed) == (2, 2, 0)
+
+
+def test_disabled_interface_device_is_not_polled_or_counted(monkeypatch):
+    _, _, persist = configure_collection(
+        monkeypatch,
+        {"192.0.2.2": [interface_sample()]},
+    )
+    devices = module.DeviceRepository.get_all.return_value
+    devices[0].snmp_enabled = False
+    devices[1].snmp_port = 2161
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (1, 1, 0)
+    module.SNMPInterfaceService.get_interfaces.assert_awaited_once_with(
+        "192.0.2.2", port=2161
+    )
+    assert persist.call_args.kwargs["device_id"] == 2
+
+
+def test_all_interface_devices_disabled_reports_empty_result(monkeypatch):
+    _, _, persist = configure_collection(monkeypatch, {})
+    for device in module.DeviceRepository.get_all.return_value:
+        device.snmp_enabled = False
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (0, 0, 0)
+    module.SNMPInterfaceService.get_interfaces.assert_not_awaited()
+    persist.assert_not_called()
+
+
+def test_interface_devices_use_individual_ports(monkeypatch):
+    configure_collection(
+        monkeypatch,
+        {
+            "192.0.2.1": [interface_sample()],
+            "192.0.2.2": [interface_sample()],
+        },
+    )
+    devices = module.DeviceRepository.get_all.return_value
+    devices[0].snmp_port = 161
+    devices[1].snmp_port = 1161
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert result.succeeded == 2
+    calls = module.SNMPInterfaceService.get_interfaces.await_args_list
+    assert {(call.args[0], call.kwargs["port"]) for call in calls} == {
+        ("192.0.2.1", 161),
+        ("192.0.2.2", 1161),
+    }
