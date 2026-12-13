@@ -408,11 +408,11 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-12-13 17:35 UTC_
+_Last automation run: 2026-12-13 18:09 UTC_
 
 ### ✅ Automated Quality
 
-- **Tests:** 624 passed
+- **Tests:** 714 passed
 - **Warnings:** 2
 - **CI:** GitHub Actions
 - **Security:** CodeQL
@@ -420,7 +420,8 @@ _Last automation run: 2026-12-13 17:35 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- 🐛 **dashboard** — replace fallback scores with unavailable states
+- ✨ **scores** — calculate measured scores with data quality
+- 🐛 **dashboard** — replace fallback scores with unavailable states (#91)
 - ✨ **dashboard** — display monitoring task health (#90)
 - ✨ **monitoring** — persist collection task health (#89)
 - ✨ **worker** — separate monitoring from API lifecycle (#88)
@@ -429,7 +430,6 @@ _Last automation run: 2026-12-13 17:35 UTC_
 - ✨ **api** — expose interface traffic freshness (#85)
 - ✨ **snmp** — calculate interface traffic ratesfeat(snmp): calculate interface traffic rates (#84)
 - ✨ **snmp** — collect and persist interface counters (#83)
-- 🐛 **docker** — forward shutdown signals to backend (#82)
 
 ### 📸 Automated Screenshots
 

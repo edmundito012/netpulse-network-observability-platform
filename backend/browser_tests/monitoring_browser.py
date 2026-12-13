@@ -58,7 +58,7 @@ def ui(browser):
     page.on("pageerror", lambda error: state["errors"].append(str(error)))
 
     def respond(route):
-        path = route.request.url.removeprefix(ORIGIN)
+        path = route.request.url.removeprefix(ORIGIN).split("?", 1)[0]
         if path == "/portfolio":
             route.fulfill(content_type="text/html", body=HTML)
             return
@@ -353,3 +353,141 @@ def test_notification_failure_is_different_from_empty_history(ui):
 
     expect(page.locator("#notifications")).to_contain_text("No notifications recorded")
     expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+
+SCORE_CARDS = [
+    ("/analytics/health-score", "health_score", "health-score"),
+    ("/gaming/experience", "gaming_score", "gaming-score"),
+    ("/streaming/experience", "streaming_score", "streaming-score"),
+    ("/video-calls/experience", "video_call_score", "video-score"),
+]
+
+
+def add_score_quality(data, status="READY"):
+    data["available"] = status == "READY"
+    data["data_quality"] = {
+        "status": status,
+        "device_id": 3,
+        "latest_sample_at": "2026-12-13T17:00:00Z",
+        "complete_samples": 3 if status == "READY" else 0,
+        "window_seconds": 300,
+    }
+
+
+@pytest.mark.parametrize("path,field,element", SCORE_CARDS)
+@pytest.mark.parametrize(
+    "reason,label",
+    [
+        ("NO_DATA", "No measurements available"),
+        ("STALE", "Measurements are too old"),
+        ("FUTURE_TIMESTAMP", "Measurement timestamp is in the future"),
+        ("INCOMPLETE", "Latest measurement is incomplete or invalid"),
+        ("INSUFFICIENT_SAMPLES", "Waiting for enough complete measurements"),
+    ],
+)
+def test_score_quality_reason_is_visible(ui, path, field, element, reason, label):
+    page, state = ui
+    configure_overview(state)
+    data = state["overview"][path]["data"]
+    add_score_quality(data, reason)
+    data[field] = None
+
+    open_page(page)
+
+    expect(page.locator(f"#{element}")).to_have_text("Unavailable")
+    expect(page.locator(f"#{element}-quality")).to_contain_text(label)
+    expect(page.locator(f"#{element}-quality")).to_contain_text("Device #3")
+    expect(page.locator("#api-status")).to_have_text("Overview incomplete")
+
+
+@pytest.mark.parametrize("path,field,element", SCORE_CARDS)
+def test_score_quality_can_recover_and_clear_after_http_failure(
+    ui, path, field, element
+):
+    page, state = ui
+    configure_overview(state)
+    data = state["overview"][path]["data"]
+    original_score = data[field]
+    add_score_quality(data, "STALE")
+    data[field] = None
+
+    open_page(page)
+    expect(page.locator(f"#{element}")).to_have_text("Unavailable")
+
+    add_score_quality(data)
+    data[field] = original_score
+    page.get_by_role("button", name="Refresh overview", exact=True).click()
+
+    expect(page.locator(f"#{element}")).not_to_have_text("Unavailable")
+    expect(page.locator(f"#{element}-quality")).to_contain_text(
+        "Recent complete measurements"
+    )
+    expect(page.locator(f"#{element}-quality")).to_contain_text(
+        "3 complete samples in 300 s"
+    )
+
+    state["overview"][path]["status"] = 500
+    page.get_by_role("button", name="Refresh overview", exact=True).click()
+
+    expect(page.locator(f"#{element}")).to_have_text("Unavailable")
+    expect(page.locator(f"#{element}-quality")).to_have_text(
+        "Measurement details unavailable."
+    )
+
+
+def configure_measured_overview(state, device_id=3):
+    configure_overview(state)
+    for path, _, _ in SCORE_CARDS:
+        data = state["overview"][path]["data"]
+        add_score_quality(data)
+        data["data_quality"]["device_id"] = device_id
+
+
+def test_score_requests_use_selected_device(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+
+    open_page(page)
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+    for path, _, _ in SCORE_CARDS[1:]:
+        assert f"{ORIGIN}{path}?device_id=3" in requests
+    expect(page.locator("#gaming-score-quality")).to_contain_text("Device #3")
+
+
+def test_score_from_another_device_is_discarded(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    state["overview"]["/gaming/experience"]["data"]["data_quality"]["device_id"] = 9
+
+    open_page(page)
+
+    expect(page.locator("#gaming-score")).to_have_text("Unavailable")
+    expect(page.locator("#gaming-score-quality")).not_to_contain_text("Device #9")
+    expect(page.locator("#streaming-score")).to_have_text("80/100")
+    expect(page.locator("#api-status")).to_have_text("Overview incomplete")
+
+
+def test_refresh_selects_device_again(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+
+    open_page(page)
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+    for path, _, _ in SCORE_CARDS:
+        state["overview"][path]["data"]["data_quality"]["device_id"] = 7
+    requests.clear()
+    page.get_by_role("button", name="Refresh overview", exact=True).click()
+
+    expect(page.locator("#health-score-quality")).to_contain_text("Device #7")
+    expect(page.locator("#gaming-score-quality")).to_contain_text("Device #7")
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+    for path, _, _ in SCORE_CARDS[1:]:
+        assert f"{ORIGIN}{path}?device_id=7" in requests
+        assert f"{ORIGIN}{path}?device_id=3" not in requests

@@ -559,3 +559,65 @@ successful result.
 The overview status reports Overview incomplete when any summary request
 has no usable result. API readiness and monitoring task health remain
 separate indicators.
+
+## Measured score data quality
+
+Health, gaming, streaming and video-call scores use stored ping metrics from
+one device. These scores are project heuristics, not application performance
+guarantees or a network-wide assessment.
+
+### Device selection
+
+All four endpoints accept an optional positive `device_id`.
+Without it, the device with the latest metric is selected.
+The dashboard requests health first and passes its device ID to the other
+three score endpoints. Responses for a different device are discarded.
+If health is unavailable, remaining responses are checked against the first
+identified device. Selection is evaluated again on each overview refresh.
+
+The SLA card retains its separate historical query and sampling policy.
+
+### Availability policy
+
+The query examines up to 100 latest records for the selected device.
+The evaluation window is 300 seconds, with a minimum of three complete
+ONLINE samples. Latency, jitter and packet loss must be finite and
+non-negative; packet loss must not exceed 100 percent.
+
+The latest sample must be complete and no older than three monitoring
+intervals. Missing measurements are never replaced with zero.
+Real zero measurements remain valid.
+
+Unavailable responses retain HTTP 200 and return `available: false`,
+null score and recommendation fields, and a data quality reason:
+
+- `NO_DATA`: no samples for the selected device.
+- `FUTURE_TIMESTAMP`: the latest sample is ahead of the database clock.
+- `STALE`: the latest sample exceeds the freshness threshold.
+- `INCOMPLETE`: the latest sample is not ONLINE or has missing/invalid inputs.
+- `INSUFFICIENT_SAMPLES`: fewer than three complete samples in the window.
+
+Responses include the device, evaluation time, latest sample time, sample
+counts, missing/invalid measurement counts and calculation inputs.
+Score responses use `Cache-Control: no-store`.
+
+### Calculation and limitations
+
+Calculations use the latest complete sample for latency, jitter and packet
+loss. Latency spread and spike context use complete samples in the window.
+Incomplete and offline samples do not enter that latency context; sample
+counts do not establish uninterrupted monitoring coverage.
+
+Health stability uses the versioned project heuristic
+`clamped_100_minus_latency_spread_ms_v1`:
+`round(max(0, min(100, 100 - latency_spread_ms)))`.
+This mapping is not a calibrated or standardized quality model.
+
+The window and minimum sample count are project policy choices.
+Ping metrics do not measure throughput, application-server paths, codecs
+or actual video playback. Resolution and application readiness labels are
+heuristic estimates. A high score against the local simulator does not
+demonstrate Internet streaming or gaming performance.
+
+Refresh reads stored data and does not trigger a monitoring cycle.
+Freshness shown in the dashboard is evaluated at request time.

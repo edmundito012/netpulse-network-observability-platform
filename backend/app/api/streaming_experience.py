@@ -1,14 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models.device_metric import DeviceMetric
-from app.schemas.streaming_experience import (
-    StreamingExperienceResponse,
-)
-from app.services.streaming_experience_service import (
-    StreamingExperienceService,
-)
+from app.schemas.streaming_experience import StreamingExperienceResponse
+from app.services.measured_score_service import calculate_measured_score
+from app.services.score_data_query_service import get_score_data_window
 
 router = APIRouter(
     prefix="/streaming",
@@ -21,24 +17,10 @@ router = APIRouter(
     response_model=StreamingExperienceResponse,
 )
 def get_streaming_experience(
+    response: Response,
+    device_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
 ):
-
-    metric = db.query(DeviceMetric).order_by(DeviceMetric.checked_at.desc()).first()
-
-    if metric is None:
-        result = StreamingExperienceService.analyze(
-            latency_ms=0,
-            jitter_ms=0,
-            packet_loss_percent=0,
-        )
-
-        return StreamingExperienceResponse(**result.__dict__)
-
-    result = StreamingExperienceService.analyze(
-        latency_ms=metric.response_time_ms or 0,
-        jitter_ms=metric.jitter_ms or 0,
-        packet_loss_percent=(metric.packet_loss_percent or 0),
-    )
-
-    return StreamingExperienceResponse(**result.__dict__)
+    response.headers["Cache-Control"] = "no-store"
+    window = get_score_data_window(db, device_id=device_id)
+    return calculate_measured_score(window, "streaming")

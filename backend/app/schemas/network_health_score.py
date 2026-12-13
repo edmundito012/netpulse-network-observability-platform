@@ -1,16 +1,12 @@
-from pydantic import BaseModel
+from app.schemas.score_data_quality import MeasuredScoreResponse
 
 
-class NetworkHealthScoreResponse(BaseModel):
-    health_score: int
-
-    grade: str
-
-    latency_score: int
-    jitter_score: int
-    packet_loss_score: int
-    stability_score: int
-
-    bottleneck: str
-
-    recommendation: str
+class NetworkHealthScoreResponse(MeasuredScoreResponse):
+    health_score: int | None = None
+    grade: str | None = None
+    latency_score: int | None = None
+    jitter_score: int | None = None
+    packet_loss_score: int | None = None
+    stability_score: int | None = None
+    bottleneck: str | None = None
+    recommendation: str | None = None

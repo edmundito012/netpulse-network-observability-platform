@@ -888,6 +888,49 @@ PORTFOLIO_HTML = """
                 && value >= 0 && value <= 100;
         }
 
+        function scoreProvenance(id, data) {
+            const score = document.getElementById(id);
+            let detail = document.getElementById(id + "-quality");
+            if (!detail) {
+                detail = document.createElement("p");
+                detail.id = id + "-quality";
+                detail.style.fontSize = "0.85rem";
+                detail.style.color = "#a9bed1";
+                detail.style.lineHeight = "1.5";
+                const anchor = id === "health-score"
+                    ? score.closest(".health-score") : score;
+                detail.style.letterSpacing = "normal";
+                detail.style.fontWeight = "400";
+                anchor.insertAdjacentElement("afterend", detail);
+            }
+            const quality = data?.data_quality;
+            if (!quality) {
+                detail.textContent = "Measurement details unavailable.";
+                return;
+            }
+            const labels = {
+                READY: "Recent complete measurements",
+                NO_DATA: "No measurements available",
+                STALE: "Measurements are too old",
+                FUTURE_TIMESTAMP: "Measurement timestamp is in the future",
+                INCOMPLETE: "Latest measurement is incomplete or invalid",
+                INSUFFICIENT_SAMPLES: "Waiting for enough complete measurements"
+            };
+            const device = Number.isInteger(quality.device_id)
+                ? "Device #" + quality.device_id : "No device selected";
+            const timestamp = quality.latest_sample_at
+                ? new Date(quality.latest_sample_at) : null;
+            const collected = timestamp && Number.isFinite(timestamp.getTime())
+                ? timestamp.toLocaleString() : "No sample timestamp";
+            detail.textContent = [
+                device,
+                labels[quality.status] || "Unknown data quality",
+                collected,
+                quality.complete_samples + " complete samples in "
+                    + quality.window_seconds + " s"
+            ].join(" | ");
+        }
+
         function validOverview(url, data) {
             if (url === "/notifications/history") {
                 return Array.isArray(data);
@@ -902,14 +945,31 @@ PORTFOLIO_HTML = """
                 "/video-calls/experience": "video_call_score",
                 "/analytics/sla": "overall_compliance_percent"
             };
-            return Object.hasOwn(fields, url) && validScore(data[fields[url]]);
+            if (!Object.hasOwn(fields, url)) return false;
+            if (url !== "/analytics/sla" && data.available === false) {
+                const reasons = [
+                    "NO_DATA", "STALE", "FUTURE_TIMESTAMP",
+                    "INCOMPLETE", "INSUFFICIENT_SAMPLES"
+                ];
+                return data[fields[url]] === null
+                    && reasons.includes(data.data_quality?.status);
+            }
+            if (url !== "/analytics/sla"
+                && data.data_quality
+                && (data.available !== true
+                    || data.data_quality.status !== "READY")) {
+                return false;
+            }
+            return validScore(data[fields[url]]);
         }
 
-        async function requestJson(url) {
+        async function requestJson(url, deviceId = null) {
+            const requestUrl = Number.isInteger(deviceId) && deviceId > 0
+                ? url + "?device_id=" + deviceId : url;
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 8000);
             try {
-                const response = await fetch(url, {
+                const response = await fetch(requestUrl, {
                     signal: controller.signal,
                     cache: "no-store"
                 });
@@ -958,8 +1018,9 @@ PORTFOLIO_HTML = """
         }
 
         function updateHealth(data) {
+            scoreProvenance("health-score", data);
 
-            if (data === null) {
+            if (data === null || data.available === false) {
                 unavailable([
                     "health-score", "ring-value", "health-grade",
                     "health-recommendation", "bottleneck"
@@ -1005,8 +1066,9 @@ PORTFOLIO_HTML = """
         }
 
         function updateGaming(data) {
+            scoreProvenance("gaming-score", data);
 
-            if (data === null) {
+            if (data === null || data.available === false) {
                 unavailable(["gaming-score", "gaming-status"], "gaming-progress");
                 return;
             }
@@ -1029,8 +1091,9 @@ PORTFOLIO_HTML = """
         }
 
         function updateStreaming(data) {
+            scoreProvenance("streaming-score", data);
 
-            if (data === null) {
+            if (data === null || data.available === false) {
                 unavailable(
                     ["streaming-score", "streaming-status"], "streaming-progress"
                 );
@@ -1058,8 +1121,9 @@ PORTFOLIO_HTML = """
         }
 
         function updateVideo(data) {
+            scoreProvenance("video-score", data);
 
-            if (data === null) {
+            if (data === null || data.available === false) {
                 unavailable(["video-score", "video-status"], "video-progress");
                 return;
             }
@@ -1179,40 +1243,34 @@ PORTFOLIO_HTML = """
 
         async function loadDashboard() {
             const refreshButton = document.getElementById("overview-refresh");
+            if (refreshButton.disabled) return;
             refreshButton.disabled = true;
             setText("api-status", "Loading overview");
+
+            const health = await requestJson("/analytics/health-score");
+            const deviceId = health?.data_quality?.device_id;
             const [
-                health,
-                gaming,
-                streaming,
-                video,
-                sla,
-                notifications
+                gamingResult, streamingResult, videoResult, sla, notifications
             ] = await Promise.all([
-                requestJson(
-                    "/analytics/health-score",
-                    null
-                ),
-                requestJson(
-                    "/gaming/experience",
-                    null
-                ),
-                requestJson(
-                    "/streaming/experience",
-                    null
-                ),
-                requestJson(
-                    "/video-calls/experience",
-                    null
-                ),
-                requestJson(
-                    "/analytics/sla",
-                    null
-                ),
-                requestJson(
-                    "/notifications/history"
-                )
+                requestJson("/gaming/experience", deviceId),
+                requestJson("/streaming/experience", deviceId),
+                requestJson("/video-calls/experience", deviceId),
+                requestJson("/analytics/sla"),
+                requestJson("/notifications/history")
             ]);
+
+            const results = [health, gamingResult, streamingResult, videoResult];
+            const selectedDevice = results
+                .map(item => item?.data_quality?.device_id)
+                .find(value => Number.isInteger(value) && value > 0);
+            function matchingDevice(data) {
+                if (!data || selectedDevice === undefined) return data;
+                return data.data_quality?.device_id === selectedDevice
+                    ? data : null;
+            }
+            const gaming = matchingDevice(gamingResult);
+            const streaming = matchingDevice(streamingResult);
+            const video = matchingDevice(videoResult);
 
             updateHealth(health);
             updateGaming(gaming);
@@ -1227,7 +1285,9 @@ PORTFOLIO_HTML = """
 
             const complete = [
                 health, gaming, streaming, video, sla, notifications
-            ].every(value => value !== null);
+            ].every(value =>
+                value !== null && value.available !== false
+            );
             apiStatus.textContent = complete
                 ? "Overview loaded" : "Overview incomplete";
             apiStatus.style.color = complete ? "#cfe5f5" : "#f8ca62";
