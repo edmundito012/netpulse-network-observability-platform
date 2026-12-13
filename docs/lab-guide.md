@@ -358,3 +358,22 @@ A missing device returns HTTP 404. Requests without authentication return
 HTTP 401, and unsupported roles return HTTP 403.
 
 This endpoint reads stored samples and does not trigger live SNMP polling.
+
+## Interface traffic dashboard
+
+Open http://localhost:8000/portfolio/traffic or follow the Interface Traffic
+link from the portfolio overview.
+
+Sign in with a NetPulse ADMIN, OPERATOR, or VIEWER account, select a device,
+and use Refresh to read its latest stored interface samples.
+
+The table displays operational status, inbound and outbound Mbps, collection
+time, and data freshness at the last refresh. Missing rates are displayed as
+Unavailable; zero traffic remains zero. Old samples and future timestamps
+are labelled explicitly.
+
+Refresh does not trigger an SNMP collection. After an agent restart, rates
+may remain unavailable until two comparable samples have been collected.
+
+The access token is kept in page memory. Reloading or closing the page ends
+the dashboard session. Sign out clears the token and displayed device data.

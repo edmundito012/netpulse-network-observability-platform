@@ -30,6 +30,7 @@ from app.api.packet_loss_bursts import router as packet_loss_bursts_router
 from app.api.portfolio_correlations import router as portfolio_correlations_router
 from app.api.portfolio_dashboard import router as portfolio_dashboard_router
 from app.api.portfolio_incidents import router as portfolio_incidents_router
+from app.api.portfolio_traffic import router as portfolio_traffic_router
 from app.api.sla import router as sla_router
 from app.api.streaming_experience import router as streaming_experience_router
 from app.api.users import router as users_router
@@ -71,3 +72,4 @@ router.include_router(correlation_analytics_router)
 router.include_router(incident_timeline_router)
 router.include_router(portfolio_dashboard_router)
 router.include_router(portfolio_incidents_router)
+router.include_router(portfolio_traffic_router)
