@@ -140,4 +140,4 @@ tests/test_websocket_endpoints.py .....                                  [100%]
     from crypt import crypt as _crypt
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================= 624 passed, 2 warnings in 12.26s =======================
+======================= 624 passed, 2 warnings in 16.32s =======================
