@@ -408,7 +408,7 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-12-13 17:23 UTC_
+_Last automation run: 2026-12-13 17:35 UTC_
 
 ### ✅ Automated Quality
 
@@ -420,7 +420,8 @@ _Last automation run: 2026-12-13 17:23 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- ✨ **dashboard** — display monitoring task health
+- 🐛 **dashboard** — replace fallback scores with unavailable states
+- ✨ **dashboard** — display monitoring task health (#90)
 - ✨ **monitoring** — persist collection task health (#89)
 - ✨ **worker** — separate monitoring from API lifecycle (#88)
 - 🧪 **dashboard** — automate interface traffic browser checks (#87)
@@ -429,7 +430,6 @@ _Last automation run: 2026-12-13 17:23 UTC_
 - ✨ **snmp** — calculate interface traffic ratesfeat(snmp): calculate interface traffic rates (#84)
 - ✨ **snmp** — collect and persist interface counters (#83)
 - 🐛 **docker** — forward shutdown signals to backend (#82)
-- ✨ **lab** — add SNMP simulation agent (#81)
 
 ### 📸 Automated Screenshots
 

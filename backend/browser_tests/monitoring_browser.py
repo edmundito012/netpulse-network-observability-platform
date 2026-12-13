@@ -71,6 +71,21 @@ def ui(browser):
         elif path == "/health/ready":
             status = 200 if state["api_ready"] else 503
             data = {"status": "ready" if state["api_ready"] else "not_ready"}
+        elif path in state.get("overview", {}):
+            override = state["overview"][path]
+            if override.get("abort"):
+                route.abort()
+                return
+            route.fulfill(
+                status=override.get("status", 200),
+                content_type="application/json",
+                body=(
+                    override["raw"]
+                    if "raw" in override
+                    else json.dumps(override["data"])
+                ),
+            )
+            return
         else:
             status = 200
             data = [] if path == "/notifications/history" else {}
@@ -198,3 +213,143 @@ def test_api_readiness_is_independent(ui):
 
     expect(page.locator("#monitoring-api")).to_have_text("API availability: not ready")
     expect(page.locator("#monitoring-summary")).to_have_text("Collection tasks healthy")
+
+
+def configure_overview(state):
+    state["overview"] = {
+        "/analytics/health-score": {
+            "data": {
+                "health_score": 72,
+                "grade": "B",
+                "bottleneck": "latency",
+                "recommendation": "Review latency",
+            }
+        },
+        "/gaming/experience": {
+            "data": {"gaming_score": 60, "competitive_ready": False}
+        },
+        "/streaming/experience": {
+            "data": {
+                "streaming_score": 80,
+                "quality": "GOOD",
+                "recommended_resolution": "1080p",
+            }
+        },
+        "/video-calls/experience": {
+            "data": {"video_call_score": 90, "zoom_ready": True}
+        },
+        "/analytics/sla": {
+            "data": {"overall_compliance_percent": 99.5, "status": "PASS"}
+        },
+        "/notifications/history": {"data": []},
+    }
+
+
+def test_overview_displays_real_results(ui):
+    page, state = ui
+    configure_overview(state)
+    open_page(page)
+
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+    expect(page.locator("#health-score")).to_have_text("72")
+    expect(page.locator("#gaming-score")).to_have_text("60/100")
+    expect(page.locator("#streaming-score")).to_have_text("80/100")
+    expect(page.locator("#video-score")).to_have_text("90/100")
+    expect(page.locator("#sla-compliance")).to_have_text("99.5%")
+
+
+@pytest.mark.parametrize(
+    ("path", "selector"),
+    [
+        ("/analytics/health-score", "#health-score"),
+        ("/gaming/experience", "#gaming-score"),
+        ("/streaming/experience", "#streaming-score"),
+        ("/video-calls/experience", "#video-score"),
+        ("/analytics/sla", "#sla-compliance"),
+    ],
+)
+def test_overview_http_failure_is_explicit(ui, path, selector):
+    page, state = ui
+    configure_overview(state)
+    state["overview"][path]["status"] = 500
+    open_page(page)
+
+    expect(page.locator(selector)).to_have_text("Unavailable")
+    expect(page.locator("#api-status")).to_have_text("Overview incomplete")
+    expect(page.locator("#monitoring-api")).to_have_text("API availability: ready")
+
+
+@pytest.mark.parametrize("value", [None, "94", -1, 101, True])
+def test_overview_rejects_invalid_scores(ui, value):
+    page, state = ui
+    configure_overview(state)
+    state["overview"]["/analytics/health-score"]["data"]["health_score"] = value
+    open_page(page)
+
+    expect(page.locator("#health-score")).to_have_text("Unavailable")
+    expect(page.locator("#ring-value")).to_have_text("Unavailable")
+    expect(page.locator("#gaming-score")).to_have_text("60/100")
+
+
+def test_overview_zero_is_valid(ui):
+    page, state = ui
+    configure_overview(state)
+    state["overview"]["/analytics/health-score"]["data"]["health_score"] = 0
+    state["overview"]["/gaming/experience"]["data"]["gaming_score"] = 0
+    open_page(page)
+
+    expect(page.locator("#health-score")).to_have_text("0")
+    expect(page.locator("#gaming-score")).to_have_text("0/100")
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+
+def test_overview_failed_retry_clears_previous_values_and_recovers(ui):
+    page, state = ui
+    configure_overview(state)
+    open_page(page)
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+    state["overview"]["/analytics/health-score"]["abort"] = True
+    page.get_by_role("button", name="Refresh overview", exact=True).click()
+
+    expect(page.locator("#health-score")).to_have_text("Unavailable")
+    expect(page.locator("#health-grade")).to_have_text("Unavailable")
+    expect(page.locator("#bottleneck")).to_have_text("Unavailable")
+    expect(page.locator("#gaming-score")).to_have_text("60/100")
+    expect(page.locator("#api-status")).to_have_text("Overview incomplete")
+    expect(page.locator("#overview-refresh")).to_be_enabled()
+
+    state["overview"]["/analytics/health-score"]["abort"] = False
+    state["overview"]["/analytics/health-score"]["data"]["health_score"] = 55
+    page.get_by_role("button", name="Refresh overview", exact=True).click()
+
+    expect(page.locator("#health-score")).to_have_text("55")
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
+
+
+def test_overview_malformed_json_is_unavailable(ui):
+    page, state = ui
+    configure_overview(state)
+    state["overview"]["/streaming/experience"] = {"raw": "invalid JSON"}
+    open_page(page)
+
+    expect(page.locator("#streaming-score")).to_have_text("Unavailable")
+    expect(page.locator("#video-score")).to_have_text("90/100")
+
+
+def test_notification_failure_is_different_from_empty_history(ui):
+    page, state = ui
+    configure_overview(state)
+    state["overview"]["/notifications/history"]["status"] = 503
+    open_page(page)
+
+    expect(page.locator("#notifications")).to_have_text(
+        "Notification history unavailable."
+    )
+    expect(page.locator("#api-status")).to_have_text("Overview incomplete")
+
+    state["overview"]["/notifications/history"]["status"] = 200
+    page.get_by_role("button", name="Refresh overview", exact=True).click()
+
+    expect(page.locator("#notifications")).to_contain_text("No notifications recorded")
+    expect(page.locator("#api-status")).to_have_text("Overview loaded")
