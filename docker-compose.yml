@@ -69,7 +69,7 @@ services:
       postgres:
         condition: service_healthy
 
-    environment:
+    environment: &backend_environment
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       TEST_DATABASE_URL: ${TEST_DATABASE_URL:-}
@@ -120,6 +120,48 @@ services:
         exec uvicorn app.main:app
         --host 0.0.0.0
         --port 8000
+
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: netpulse-worker
+    restart: unless-stopped
+    stop_grace_period: 120s
+
+    networks:
+      default:
+      snmp_lab:
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+
+    environment: *backend_environment
+
+    command: ["python", "-m", "app.worker"]
+
+    expose:
+      - "9101"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import time;
+          from pathlib import Path;
+          p = Path('/tmp/netpulse-worker-heartbeat');
+          assert p.exists() and 0 <= time.time() - p.stat().st_mtime < 30
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 volumes:
   postgres_data:

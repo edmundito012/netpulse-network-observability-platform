@@ -263,7 +263,7 @@ collection. The status report also calculates interface traffic rates.
     docker compose --profile lab ps
     docker compose --profile lab logs snmp-simulator --tail 50
 
-Stopping the laboratory stops all three services. Removing containers
+Stopping the laboratory stops all four services. Removing containers
 preserves PostgreSQL data but recreates the SNMP agent on the next start.
 
 ## SNMP interface samples
@@ -398,3 +398,72 @@ HTTP API tests and laboratory checks validate the backend separately.
 GitHub Actions runs them as the Backend CI / Browser tests job.
 The browser test file is executed explicitly and is not collected by the
 default backend test command.
+
+## Separate API and monitoring worker
+
+Docker Compose runs the API and monitoring scheduler in separate processes.
+
+- backend serves HTTP and WebSocket connections.
+- worker runs ping monitoring, SNMP collection, and optional correlation.
+- PostgreSQL stores the monitoring results shared by both processes.
+- The API refreshes its local caches from PostgreSQL and broadcasts updates
+  on its own event loop.
+
+The laboratory start script starts and checks both services. The worker
+waits for the backend healthcheck, after backend startup migrations.
+
+For local development outside Docker, apply migrations first, then run
+these commands in separate terminals from the backend directory:
+
+    uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+    uv run python -m app.worker
+
+The worker heartbeat path currently targets Linux (/tmp). Docker is the
+supported worker runtime for this laboratory.
+
+### Health and metrics
+
+The API readiness endpoint checks database availability. It remains ready
+when the monitoring worker is stopped; it does not certify fresh monitoring.
+
+The legacy /health field scheduler_running describes the API process and
+is false in the separated deployment.
+
+Worker metrics are available inside Docker at http://worker:9101/metrics.
+This port is not published to the host. Scrape API and worker metrics as
+separate Prometheus targets; their registries are process-local.
+
+The worker healthcheck verifies a recent heartbeat, database lock-connection
+availability, and a running scheduler. It does not certify successful
+completion of every monitoring job.
+
+### Ownership and shutdown
+
+A dedicated PostgreSQL advisory lock rejects a second worker using the same
+database. The worker checks its lock connection every five seconds and exits
+on a detected connection failure. This is a single-worker deployment, not
+distributed scheduling or strict fencing during network partitions.
+
+SIGTERM and SIGINT request shutdown. Running scheduler jobs are awaited
+before releasing the lock. Compose allows 120 seconds before forced shutdown.
+
+Restart the API independently:
+
+    docker compose restart backend
+
+Stop or start monitoring independently:
+
+    docker compose stop worker
+    docker compose up -d --wait worker
+
+Stopping or removing the laboratory through its scripts includes the worker.
+PostgreSQL volumes remain preserved unless explicitly removed.
+
+### Validated laboratory behavior
+
+- API restart leaves the worker running and new metrics continue to arrive.
+- API caches reload from persisted device and metric data.
+- Worker metrics respond over the internal Docker network.
+- Worker shutdown returns exit code zero.
+- API readiness remains available while the worker is stopped.
+- Worker restart restores a healthy monitoring process.

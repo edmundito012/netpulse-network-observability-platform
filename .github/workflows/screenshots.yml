@@ -1,4 +1,4 @@
-﻿name: NetPulse Screenshots
+name: NetPulse Screenshots
 
 on:
   workflow_dispatch:
@@ -55,6 +55,12 @@ jobs:
             --retry 5 \
             --retry-delay 2 \
             http://localhost:8000/health
+
+      - name: Verify monitoring worker
+        run: |
+          test "$(docker inspect --format '{{.State.Health.Status}}' netpulse-worker)" = "healthy"
+          docker compose exec -T backend python -c \
+            "import urllib.request; r=urllib.request.urlopen('http://worker:9101/metrics', timeout=5); assert r.status == 200"
 
       - name: Capture screenshots
         run: |

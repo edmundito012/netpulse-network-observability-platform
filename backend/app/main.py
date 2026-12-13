@@ -1,5 +1,6 @@
 """NetPulse FastAPI application entrypoint."""
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,9 +12,9 @@ from app.api.router import router as application_router
 from app.api.v1.router import router as api_v1_router
 from app.core.logging import logger
 from app.middleware.request_logging import RequestLoggingMiddleware
-from app.services.scheduler_service import (
-    start_scheduler,
-    stop_scheduler,
+from app.services.api_state_service import (
+    api_state_loop,
+    refresh_api_state,
 )
 
 
@@ -23,7 +24,9 @@ async def lifespan(app: FastAPI):
 
     logger.info("Starting NetPulse application")
 
-    start_scheduler()
+    await asyncio.to_thread(refresh_api_state)
+    stop = asyncio.Event()
+    state_task = asyncio.create_task(api_state_loop(stop))
     app.state.startup_complete = True
 
     try:
@@ -33,7 +36,8 @@ async def lifespan(app: FastAPI):
 
         logger.info("Stopping NetPulse application")
 
-        stop_scheduler()
+        stop.set()
+        await state_task
 
 
 app = FastAPI(

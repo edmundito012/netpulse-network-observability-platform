@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import Session
 
-from app.api.websocket import dashboard_manager, device_state_manager
+from app.api.websocket import dashboard_manager
 from app.core.config import settings
 from app.core.correlation import (
     CorrelationConfiguration,
@@ -225,8 +225,6 @@ async def monitor_devices_async():
         db.commit()
 
         update_device_status_metrics()
-
-        await device_state_manager.broadcast(get_all_device_states())
 
         logger.info("Async device monitoring cycle completed")
 
@@ -453,15 +451,6 @@ def start_scheduler():
         coalesce=True,
     )
 
-    scheduler.add_job(
-        broadcast_dashboard_overview_job,
-        "interval",
-        seconds=settings.DASHBOARD_BROADCAST_INTERVAL_SECONDS,
-        id="broadcast_dashboard_overview",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
     if settings.CORRELATION_WORKER_ENABLED:
         scheduler.add_job(
             run_correlation_worker,
@@ -473,20 +462,16 @@ def start_scheduler():
             coalesce=True,
         )
 
-    warm_up_caches()
-
     scheduler.start()
 
     logger.info(
-        "Monitoring scheduler started with intervals: "
-        "monitor=%ss snmp=%ss dashboard=%ss",
+        "Monitoring scheduler started with intervals: monitor=%ss snmp=%ss",
         settings.MONITOR_INTERVAL_SECONDS,
         settings.SNMP_INTERVAL_SECONDS,
-        settings.DASHBOARD_BROADCAST_INTERVAL_SECONDS,
     )
 
 
 def stop_scheduler():
     if scheduler.running:
-        scheduler.shutdown(wait=False)
+        scheduler.shutdown(wait=True)
         logger.info("Monitoring scheduler stopped")
