@@ -408,11 +408,11 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-12-13 18:09 UTC_
+_Last automation run: 2026-12-13 21:46 UTC_
 
 ### ✅ Automated Quality
 
-- **Tests:** 714 passed
+- **Tests:** 769 passed
 - **Warnings:** 2
 - **CI:** GitHub Actions
 - **Security:** CodeQL
@@ -420,7 +420,8 @@ _Last automation run: 2026-12-13 18:09 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- ✨ **scores** — calculate measured scores with data quality
+- ✨ **snmp** — configure collection per device
+- ✨ **scores** — calculate measured scores with data quality (#92)
 - 🐛 **dashboard** — replace fallback scores with unavailable states (#91)
 - ✨ **dashboard** — display monitoring task health (#90)
 - ✨ **monitoring** — persist collection task health (#89)
@@ -429,7 +430,6 @@ _Last automation run: 2026-12-13 18:09 UTC_
 - ✨ **dashboard** — display SNMP interface traffic (#86)
 - ✨ **api** — expose interface traffic freshness (#85)
 - ✨ **snmp** — calculate interface traffic ratesfeat(snmp): calculate interface traffic rates (#84)
-- ✨ **snmp** — collect and persist interface counters (#83)
 
 ### 📸 Automated Screenshots
 
