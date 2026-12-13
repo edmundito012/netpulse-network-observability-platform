@@ -201,9 +201,16 @@ async def get_device_snmp_system(
             detail="Device not found",
         )
 
+    if not device.snmp_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="SNMP is disabled for this device",
+        )
+
     try:
         system_info = await SNMPService.get_system_info(
             ip_address=device.ip_address,
+            port=device.snmp_port,
         )
 
         return {
@@ -271,9 +278,16 @@ async def create_device_snmp_system_snapshot(
             detail="Device not found",
         )
 
+    if not device.snmp_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="SNMP is disabled for this device",
+        )
+
     try:
         system_info = await SNMPService.get_system_info(
             ip_address=device.ip_address,
+            port=device.snmp_port,
         )
 
         snapshot = DeviceSNMPSystemSnapshotRepository.create(
@@ -306,7 +320,16 @@ async def get_device_sysdescr(
     try:
         device = DeviceService.get_device(db=db, device_id=device_id)
 
-        sysdescr = await SNMPService.get_sysdescr(ip_address=device.ip_address)
+        if not device.snmp_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="SNMP is disabled for this device",
+            )
+
+        sysdescr = await SNMPService.get_sysdescr(
+            ip_address=device.ip_address,
+            port=device.snmp_port,
+        )
 
         return {
             "device_id": device.id,

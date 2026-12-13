@@ -26,6 +26,8 @@ class DeviceRepository:
             device_type=device_data.device_type,
             location=device_data.location,
             status=device_data.status,
+            snmp_enabled=device_data.snmp_enabled,
+            snmp_port=device_data.snmp_port,
         )
 
         db.add(db_device)

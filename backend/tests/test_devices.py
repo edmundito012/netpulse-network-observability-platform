@@ -194,3 +194,59 @@ def test_devices_requires_auth():
     response = client.get("/devices/")
 
     assert response.status_code in [401, 403]
+
+
+def test_device_snmp_settings_are_persisted():
+    from ipaddress import IPv6Address
+
+    from app.models.device import Device
+
+    token = get_admin_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    unique_id = uuid4().hex
+    device_id = None
+
+    try:
+        response = client.post(
+            "/devices/",
+            json={
+                "name": f"snmp-settings-{unique_id}",
+                "ip_address": str(IPv6Address(int(unique_id, 16))),
+                "device_type": "router",
+            },
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        device_id = data["id"]
+        assert data["snmp_enabled"] is False
+        assert data["snmp_port"] is None
+
+        for changes, enabled, port in [
+            ({"snmp_enabled": True, "snmp_port": 2161}, True, 2161),
+            ({"name": f"renamed-{unique_id}"}, True, 2161),
+            ({"snmp_enabled": False}, False, 2161),
+            ({"snmp_port": None}, False, None),
+        ]:
+            response = client.put(
+                f"/devices/{device_id}", json=changes, headers=headers
+            )
+            assert response.status_code == 200, response.text
+            assert response.json()["snmp_enabled"] is enabled
+            assert response.json()["snmp_port"] == port
+
+            # A new database session verifies persisted values.
+            with SessionLocal() as db:
+                stored = db.get(Device, device_id)
+                assert stored.snmp_enabled is enabled
+                assert stored.snmp_port == port
+
+            for prefix in ("", "/api/v1"):
+                response = client.get(f"{prefix}/devices/{device_id}", headers=headers)
+                assert response.status_code == 200, response.text
+                assert response.json()["snmp_enabled"] is enabled
+                assert response.json()["snmp_port"] == port
+    finally:
+        if device_id is not None:
+            response = client.delete(f"/devices/{device_id}", headers=headers)
+            assert response.status_code in (200, 204), response.text

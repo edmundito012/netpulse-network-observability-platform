@@ -16,16 +16,19 @@ from app.services.snmp_interface_service import SNMPInterfaceService
 async def collect_snmp_interface_samples_async() -> MonitoringTaskResult:
     with SessionLocal() as db:
         devices = [
-            (device.id, str(device.ip_address))
+            (device.id, str(device.ip_address), device.snmp_port)
             for device in DeviceRepository.get_all(db)
+            if device.snmp_enabled
         ]
 
     semaphore = asyncio.Semaphore(8)
 
-    async def collect(device_id: int, ip_address: str) -> bool:
+    async def collect(device_id: int, ip_address: str, port: int | None) -> bool:
         async with semaphore:
             try:
-                interfaces = await SNMPInterfaceService.get_interfaces(ip_address)
+                interfaces = await SNMPInterfaceService.get_interfaces(
+                    ip_address, port=port
+                )
                 if not interfaces:
                     logger.info(
                         "SNMP interface collection returned no samples for device %s",
@@ -58,7 +61,7 @@ async def collect_snmp_interface_samples_async() -> MonitoringTaskResult:
                 return False
 
     results = await asyncio.gather(
-        *(collect(device_id, ip_address) for device_id, ip_address in devices)
+        *(collect(device_id, address, port) for device_id, address, port in devices)
     )
     succeeded = sum(results)
     return MonitoringTaskResult(

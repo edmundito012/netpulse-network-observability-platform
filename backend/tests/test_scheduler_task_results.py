@@ -18,6 +18,8 @@ def collection(monkeypatch):
             id=index,
             name=f"device-{index}",
             ip_address=f"192.0.2.{index}",
+            snmp_enabled=True,
+            snmp_port=None,
             status=module.DeviceStatus.ONLINE,
         )
         for index in (1, 2)
@@ -166,3 +168,50 @@ def test_commit_failure_cannot_report_success(collection, collector):
 
     db.rollback.assert_called_once()
     db.close.assert_called_once()
+
+
+def test_disabled_system_device_is_not_polled_or_counted(collection, monkeypatch):
+    _, discovery = collection
+    devices = discovery.return_value
+    devices[0].snmp_enabled = False
+    collect = AsyncMock(
+        return_value={
+            "device_id": 2,
+            "success": True,
+            "system_info": {"sysname": "router"},
+        }
+    )
+    monkeypatch.setattr(module, "collect_snmp_for_device", collect)
+
+    result = asyncio.run(module.collect_snmp_system_snapshots_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (1, 1, 0)
+    collect.assert_awaited_once_with(devices[1])
+
+
+def test_all_system_devices_disabled_reports_empty_result(collection, monkeypatch):
+    _, discovery = collection
+    for device in discovery.return_value:
+        device.snmp_enabled = False
+    collect = AsyncMock()
+    monkeypatch.setattr(module, "collect_snmp_for_device", collect)
+
+    result = asyncio.run(module.collect_snmp_system_snapshots_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (0, 0, 0)
+    collect.assert_not_awaited()
+    module.DeviceSNMPSystemSnapshotRepository.create.assert_not_called()
+
+
+@pytest.mark.parametrize("port", [None, 161, 2161])
+def test_system_collection_passes_device_port(collection, monkeypatch, port):
+    _, discovery = collection
+    device = discovery.return_value[0]
+    device.snmp_port = port
+    read = AsyncMock(return_value={"sysname": "router"})
+    monkeypatch.setattr(module.SNMPService, "get_system_info", read)
+
+    result = asyncio.run(module.collect_snmp_for_device(device))
+
+    assert result["success"] is True
+    read.assert_awaited_once_with(ip_address=device.ip_address, port=port)
