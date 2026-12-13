@@ -479,6 +479,11 @@ PORTFOLIO_HTML = """
             </div>
         </header>
 
+        <nav aria-label="Traffic navigation">
+            <a href="/portfolio/traffic" style="color: #86c7ff;">
+                Interface Traffic &rarr;
+            </a>
+        </nav>
         <section class="hero-grid">
             <article class="panel health-panel">
                 <div>
