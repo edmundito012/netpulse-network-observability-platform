@@ -491,3 +491,106 @@ def test_refresh_selects_device_again(ui):
     for path, _, _ in SCORE_CARDS[1:]:
         assert f"{ORIGIN}{path}?device_id=7" in requests
         assert f"{ORIGIN}{path}?device_id=3" not in requests
+
+
+def test_explicit_device_stays_selected_until_cleared(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    open_page(page)
+    button = page.get_by_role("button", name="Refresh overview", exact=True)
+    expect(button).to_be_enabled()
+
+    selector = page.locator("#overview-device")
+    selector.fill("7")
+
+    for _ in range(2):
+        configure_measured_overview(state, device_id=7)
+        requests.clear()
+        button.click()
+        expect(button).to_be_enabled()
+        expect(page.locator("#health-score-quality")).to_contain_text("Device #7")
+        expect(selector).to_have_value("7")
+        for path, _, _ in SCORE_CARDS:
+            assert f"{ORIGIN}{path}?device_id=7" in requests
+            assert f"{ORIGIN}{path}" not in requests
+
+    configure_measured_overview(state, device_id=3)
+    selector.fill("")
+    requests.clear()
+    button.click()
+    expect(button).to_be_enabled()
+    expect(page.locator("#health-score-quality")).to_contain_text("Device #3")
+    expect(selector).to_have_value("")
+    assert f"{ORIGIN}/analytics/health-score" in requests
+    for path, _, _ in SCORE_CARDS[1:]:
+        assert f"{ORIGIN}{path}?device_id=3" in requests
+
+
+def test_explicit_device_without_data_does_not_fall_back(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    open_page(page)
+    button = page.get_by_role("button", name="Refresh overview", exact=True)
+    expect(button).to_be_enabled()
+
+    configure_measured_overview(state, device_id=999)
+    for path, field, _ in SCORE_CARDS:
+        data = state["overview"][path]["data"]
+        add_score_quality(data, "NO_DATA")
+        data["data_quality"]["device_id"] = 999
+        data[field] = None
+
+    page.locator("#overview-device").fill("999")
+    requests.clear()
+    button.click()
+    expect(button).to_be_enabled()
+
+    for path, _, element in SCORE_CARDS:
+        assert f"{ORIGIN}{path}?device_id=999" in requests
+        expect(page.locator(f"#{element}")).to_have_text("Unavailable")
+        expect(page.locator(f"#{element}-quality")).to_contain_text("Device #999")
+    expect(page.locator("#overview-device")).to_have_value("999")
+
+
+def test_explicit_device_rejects_health_from_another_device(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    open_page(page)
+    button = page.get_by_role("button", name="Refresh overview", exact=True)
+    expect(button).to_be_enabled()
+
+    configure_measured_overview(state, device_id=7)
+    data = state["overview"]["/analytics/health-score"]["data"]
+    data["data_quality"]["device_id"] = 9
+    page.locator("#overview-device").fill("7")
+    button.click()
+    expect(button).to_be_enabled()
+
+    expect(page.locator("#health-score")).to_have_text("Unavailable")
+    expect(page.locator("#health-score-quality")).not_to_contain_text("Device #9")
+    expect(page.locator("#gaming-score-quality")).to_contain_text("Device #7")
+    expect(page.locator("#api-status")).to_have_text("Overview incomplete")
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.5"])
+def test_invalid_device_id_does_not_request_scores(ui, value):
+    page, state = ui
+    configure_measured_overview(state)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    open_page(page)
+    button = page.get_by_role("button", name="Refresh overview", exact=True)
+    expect(button).to_be_enabled()
+
+    page.locator("#overview-device").fill(value)
+    requests.clear()
+    button.click()
+
+    expect(button).to_be_enabled()
+    expect(page.locator("#overview-device")).to_be_enabled()
+    assert requests == []
+    expect(page.locator("#health-score-quality")).to_contain_text("Device #3")

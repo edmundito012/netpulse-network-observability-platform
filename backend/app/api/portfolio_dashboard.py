@@ -564,6 +564,14 @@ PORTFOLIO_HTML = """
 
 
         <div style="margin: 16px 0;">
+            <label for="overview-device">Score device ID</label>
+            <input id="overview-device" type="number" min="1" step="1"
+                   placeholder="Automatic"
+                   aria-describedby="overview-device-help"
+                   style="width: 160px; max-width: 100%; padding: 10px;
+                          margin: 8px; border-radius: 10px;
+                          background: #081322; color: #eaf5ff;
+                          border: 1px solid #496178; font: inherit;">
             <button type="button" id="overview-refresh"
                     style="padding: 10px 16px; border-radius: 10px;
                            background: #86c7ff; color: #081322;
@@ -571,6 +579,13 @@ PORTFOLIO_HTML = """
                            cursor: pointer;">
                 Refresh overview
             </button>
+            <p id="overview-device-help">
+                Enter a device ID and press Refresh overview.
+                Leave blank to select automatically on each refresh.
+                This selection applies to the four scores; SLA uses its
+                separate historical query.
+            </p>
+            <p id="overview-device-status" role="status" aria-live="polite"></p>
             <p>Unavailable cards have no usable result from the latest request.</p>
         </div>
         <section class="hero-grid">
@@ -1244,11 +1259,31 @@ PORTFOLIO_HTML = """
         async function loadDashboard() {
             const refreshButton = document.getElementById("overview-refresh");
             if (refreshButton.disabled) return;
+            const selector = document.getElementById("overview-device");
+            if (!selector.reportValidity()) return;
+            const value = selector.value.trim();
+            const requestedDevice = value === "" ? null : Number(value);
+            if (requestedDevice !== null
+                && (!Number.isSafeInteger(requestedDevice)
+                    || requestedDevice < 1)) {
+                setText(
+                    "overview-device-status",
+                    "Enter a positive integer device ID."
+                );
+                return;
+            }
             refreshButton.disabled = true;
+            selector.disabled = true;
+            setText("overview-device-status", requestedDevice === null
+                ? "Selecting a device automatically..."
+                : "Loading device #" + requestedDevice + "...");
             setText("api-status", "Loading overview");
 
-            const health = await requestJson("/analytics/health-score");
-            const deviceId = health?.data_quality?.device_id;
+            const healthResult = await requestJson(
+                "/analytics/health-score", requestedDevice
+            );
+            const deviceId = requestedDevice
+                ?? healthResult?.data_quality?.device_id;
             const [
                 gamingResult, streamingResult, videoResult, sla, notifications
             ] = await Promise.all([
@@ -1259,8 +1294,10 @@ PORTFOLIO_HTML = """
                 requestJson("/notifications/history")
             ]);
 
-            const results = [health, gamingResult, streamingResult, videoResult];
-            const selectedDevice = results
+            const results = [
+                healthResult, gamingResult, streamingResult, videoResult
+            ];
+            const selectedDevice = requestedDevice ?? results
                 .map(item => item?.data_quality?.device_id)
                 .find(value => Number.isInteger(value) && value > 0);
             function matchingDevice(data) {
@@ -1268,6 +1305,7 @@ PORTFOLIO_HTML = """
                 return data.data_quality?.device_id === selectedDevice
                     ? data : null;
             }
+            const health = matchingDevice(healthResult);
             const gaming = matchingDevice(gamingResult);
             const streaming = matchingDevice(streamingResult);
             const video = matchingDevice(videoResult);
@@ -1292,6 +1330,14 @@ PORTFOLIO_HTML = """
                 ? "Overview loaded" : "Overview incomplete";
             apiStatus.style.color = complete ? "#cfe5f5" : "#f8ca62";
             refreshButton.disabled = false;
+            selector.disabled = false;
+            setText("overview-device-status",
+                selectedDevice === undefined
+                    ? "No score device could be identified."
+                    : "Scores requested for device #" + selectedDevice
+                        + (requestedDevice === null
+                            ? " (automatic selection)." : " (fixed selection).")
+            );
 
             document.body.dataset.dashboardReady = "true";
         }

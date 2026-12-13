@@ -642,3 +642,20 @@ Enable SNMP on the simulator with port 1161; disable SNMP on ping-only devices.
 Configure these fields through the authenticated device update endpoint.
 The startup script preserves inventory settings and does not overwrite device configuration.
 Live validation confirmed three successful ping targets and one successful target for each SNMP task.
+
+## Dashboard score device selection
+
+The portfolio dashboard provides a Score device ID field.
+Enter a positive integer and click Refresh overview to request
+health, gaming, streaming and video-call scores for that device.
+
+The entered ID remains selected for subsequent refreshes while
+the page stays open. Clear the field to restore automatic device
+selection on each refresh. The choice is not saved across reloads.
+
+Responses identifying another device are discarded. A device
+without usable measurements displays unavailable scores without
+falling back to another device.
+
+SLA retains its separate historical query and is not filtered
+by this selector. Existing authentication rules are unchanged.
