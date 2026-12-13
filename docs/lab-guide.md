@@ -540,3 +540,22 @@ unavailable message is shown. API readiness is checked independently.
 Browser tests intercept the APIs and cover healthy, partial, failed,
 overdue, stuck, missing, clock-error, running, and idle states, along with
 connection failure, retry, invalid task lists, and separate API readiness.
+
+## Overview data availability
+
+Overview cards use API results without sample fallback scores.
+Failed requests, invalid JSON, and missing or invalid scores display
+Unavailable. Valid scores must be finite numbers between 0 and 100;
+zero is a valid result.
+
+Each request is independent and has an eight-second timeout. A failed
+card does not hide successful results from other endpoints.
+
+Refresh overview retries the summary requests. After a failed request,
+the affected card clears its previous score and progress indicator.
+Notification history distinguishes an unavailable request from an empty
+successful result.
+
+The overview status reports Overview incomplete when any summary request
+has no usable result. API readiness and monitoring task health remain
+separate indicators.

@@ -562,6 +562,17 @@ PORTFOLIO_HTML = """
             </p>
         </section>
 
+
+        <div style="margin: 16px 0;">
+            <button type="button" id="overview-refresh"
+                    style="padding: 10px 16px; border-radius: 10px;
+                           background: #86c7ff; color: #081322;
+                           border: 1px solid #86c7ff; font: inherit;
+                           cursor: pointer;">
+                Refresh overview
+            </button>
+            <p>Unavailable cards have no usable result from the latest request.</p>
+        </div>
         <section class="hero-grid">
             <article class="panel health-panel">
                 <div>
@@ -870,51 +881,53 @@ PORTFOLIO_HTML = """
     </main>
 
     <script>
-        const fallback = {
-            health: {
-                health_score: 94,
-                grade: "A",
-                bottleneck: "jitter",
-                recommendation:
-                    "Network is operating at an excellent level."
-            },
-            gaming: {
-                gaming_score: 95,
-                competitive_ready: true,
-                recommendation:
-                    "Excellent for competitive gaming."
-            },
-            streaming: {
-                streaming_score: 93,
-                quality: "EXCELLENT",
-                recommended_resolution: "4K"
-            },
-            video: {
-                video_call_score: 97,
-                quality: "EXCELLENT",
-                zoom_ready: true
-            },
-            sla: {
-                overall_compliance_percent: 99.96,
-                status: "PASS"
-            }
-        };
 
-        async function requestJson(
-            url,
-            fallbackValue
-        ) {
+        function validScore(value) {
+            return typeof value === "number"
+                && Number.isFinite(value)
+                && value >= 0 && value <= 100;
+        }
+
+        function validOverview(url, data) {
+            if (url === "/notifications/history") {
+                return Array.isArray(data);
+            }
+            if (!data || typeof data !== "object" || Array.isArray(data)) {
+                return false;
+            }
+            const fields = {
+                "/analytics/health-score": "health_score",
+                "/gaming/experience": "gaming_score",
+                "/streaming/experience": "streaming_score",
+                "/video-calls/experience": "video_call_score",
+                "/analytics/sla": "overall_compliance_percent"
+            };
+            return Object.hasOwn(fields, url) && validScore(data[fields[url]]);
+        }
+
+        async function requestJson(url) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
             try {
-                const response = await fetch(url);
-
-                if (!response.ok) {
-                    return fallbackValue;
-                }
-
-                return await response.json();
+                const response = await fetch(url, {
+                    signal: controller.signal,
+                    cache: "no-store"
+                });
+                if (!response.ok) return null;
+                const data = await response.json();
+                return validOverview(url, data) ? data : null;
             } catch {
-                return fallbackValue;
+                return null;
+            } finally {
+                clearTimeout(timer);
             }
+        }
+
+        function unavailable(ids, progressId) {
+            for (const id of ids) {
+                setText(id, "Unavailable");
+            }
+            if (progressId) setProgress(progressId, 0);
         }
 
         function setText(
@@ -945,6 +958,17 @@ PORTFOLIO_HTML = """
         }
 
         function updateHealth(data) {
+
+            if (data === null) {
+                unavailable([
+                    "health-score", "ring-value", "health-grade",
+                    "health-recommendation", "bottleneck"
+                ]);
+                document.getElementById("health-ring").style.background =
+                    "rgba(255, 255, 255, 0.07)";
+                return;
+            }
+
             const score = data.health_score ?? 0;
 
             setText("health-score", score);
@@ -981,6 +1005,12 @@ PORTFOLIO_HTML = """
         }
 
         function updateGaming(data) {
+
+            if (data === null) {
+                unavailable(["gaming-score", "gaming-status"], "gaming-progress");
+                return;
+            }
+
             const score = data.gaming_score ?? 0;
 
             setText("gaming-score", `${score}/100`);
@@ -999,6 +1029,14 @@ PORTFOLIO_HTML = """
         }
 
         function updateStreaming(data) {
+
+            if (data === null) {
+                unavailable(
+                    ["streaming-score", "streaming-status"], "streaming-progress"
+                );
+                return;
+            }
+
             const score = data.streaming_score ?? 0;
 
             setText(
@@ -1020,6 +1058,12 @@ PORTFOLIO_HTML = """
         }
 
         function updateVideo(data) {
+
+            if (data === null) {
+                unavailable(["video-score", "video-status"], "video-progress");
+                return;
+            }
+
             const score = data.video_call_score ?? 0;
 
             setText(
@@ -1041,6 +1085,19 @@ PORTFOLIO_HTML = """
         }
 
         function updateSla(data) {
+
+            if (data === null) {
+                unavailable([
+                    "sla-status", "sla-compliance",
+                    "sla-card-score", "sla-card-status"
+                ], "sla-progress");
+                document.getElementById("sla-status").classList.remove("green");
+                return;
+            }
+            document.getElementById("sla-status").classList.toggle(
+                "green", data.status === "PASS"
+            );
+
             const compliance =
                 data.overall_compliance_percent ?? 0;
 
@@ -1071,6 +1128,12 @@ PORTFOLIO_HTML = """
         }
 
         function updateNotifications(items) {
+            if (items === null) {
+                document.getElementById("notifications").textContent =
+                    "Notification history unavailable.";
+                return;
+            }
+
             const container = document.getElementById(
                 "notifications"
             );
@@ -1115,6 +1178,9 @@ PORTFOLIO_HTML = """
         }
 
         async function loadDashboard() {
+            const refreshButton = document.getElementById("overview-refresh");
+            refreshButton.disabled = true;
+            setText("api-status", "Loading overview");
             const [
                 health,
                 gaming,
@@ -1125,27 +1191,26 @@ PORTFOLIO_HTML = """
             ] = await Promise.all([
                 requestJson(
                     "/analytics/health-score",
-                    fallback.health
+                    null
                 ),
                 requestJson(
                     "/gaming/experience",
-                    fallback.gaming
+                    null
                 ),
                 requestJson(
                     "/streaming/experience",
-                    fallback.streaming
+                    null
                 ),
                 requestJson(
                     "/video-calls/experience",
-                    fallback.video
+                    null
                 ),
                 requestJson(
                     "/analytics/sla",
-                    fallback.sla
+                    null
                 ),
                 requestJson(
-                    "/notifications/history",
-                    []
+                    "/notifications/history"
                 )
             ]);
 
@@ -1160,13 +1225,20 @@ PORTFOLIO_HTML = """
                 "api-status"
             );
 
-            apiStatus.innerHTML = `
-                <span class="status-dot"></span>
-                Overview loaded
-            `;
+            const complete = [
+                health, gaming, streaming, video, sla, notifications
+            ].every(value => value !== null);
+            apiStatus.textContent = complete
+                ? "Overview loaded" : "Overview incomplete";
+            apiStatus.style.color = complete ? "#cfe5f5" : "#f8ca62";
+            refreshButton.disabled = false;
 
             document.body.dataset.dashboardReady = "true";
         }
+
+        document.getElementById("overview-refresh").addEventListener(
+            "click", () => loadDashboard()
+        );
 
         loadDashboard()
             .catch(error => {
