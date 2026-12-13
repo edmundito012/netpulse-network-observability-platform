@@ -2,10 +2,12 @@
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.dashboard_cache import get_dashboard_state
 from app.core.device_state_cache import get_all_device_states
 from app.db.session import SessionLocal
+from app.services.monitoring_health_service import get_monitoring_health
 from app.services.scheduler_service import scheduler
 
 router = APIRouter(tags=["health"])
@@ -89,3 +91,26 @@ def legacy_health() -> dict[str, object]:
         "dashboard_cache_loaded": bool(dashboard_cache),
         "device_state_cache_count": len(device_state_cache),
     }
+
+
+@router.get("/health/monitoring")
+def monitoring_health(response: Response) -> dict:
+    """Report persisted collection health independently of API readiness."""
+
+    response.headers["Cache-Control"] = "no-store"
+
+    try:
+        with SessionLocal() as db:
+            result = get_monitoring_health(db)
+    except SQLAlchemyError:
+        response.status_code = 503
+        return {
+            "status": "unavailable",
+            "database": "error",
+            "tasks": [],
+        }
+
+    if result["status"] == "degraded":
+        response.status_code = 503
+
+    return {**result, "database": "ok"}

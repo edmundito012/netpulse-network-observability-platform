@@ -132,3 +132,66 @@ def test_write_failure_does_not_block_another_device(monkeypatch):
     assert persist.call_count == 2
     writes[0].commit.assert_not_called()
     writes[1].commit.assert_called_once()
+
+
+def test_collection_reports_partial_result(monkeypatch):
+    configure_collection(
+        monkeypatch,
+        {
+            "192.0.2.1": ValueError("timeout"),
+            "192.0.2.2": [interface_sample()],
+        },
+    )
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (2, 1, 1)
+
+
+def test_collection_reports_devices_without_samples(monkeypatch):
+    configure_collection(
+        monkeypatch,
+        {"192.0.2.1": [], "192.0.2.2": []},
+    )
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (2, 0, 2)
+
+
+def test_collection_reports_persistence_failure(monkeypatch):
+    configure_collection(
+        monkeypatch,
+        {
+            "192.0.2.1": [interface_sample()],
+            "192.0.2.2": [interface_sample()],
+        },
+        persistence_error=True,
+    )
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (2, 1, 1)
+
+
+def test_collection_without_devices_reports_empty_result(monkeypatch):
+    configure_collection(monkeypatch, {})
+    monkeypatch.setattr(module.DeviceRepository, "get_all", Mock(return_value=[]))
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (0, 0, 0)
+
+
+def test_collection_reports_full_success(monkeypatch):
+    configure_collection(
+        monkeypatch,
+        {
+            "192.0.2.1": [interface_sample()],
+            "192.0.2.2": [interface_sample()],
+        },
+    )
+
+    result = asyncio.run(module.collect_snmp_interface_samples_async())
+
+    assert (result.attempted, result.succeeded, result.failed) == (2, 2, 0)

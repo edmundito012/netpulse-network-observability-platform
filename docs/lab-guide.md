@@ -467,3 +467,56 @@ PostgreSQL volumes remain preserved unless explicitly removed.
 - Worker shutdown returns exit code zero.
 - API readiness remains available while the worker is stopped.
 - Worker restart restores a healthy monitoring process.
+
+## Monitoring task health
+
+`GET /health/monitoring` reports the persisted state of ping, SNMP system
+snapshots, and SNMP interface collection. It does not trigger collection.
+
+Each task stores its current execution identifier, start and finish times,
+duration, device counts, last fully successful execution, and consecutive
+failed executions. The table retains one current state per task, not a
+complete execution history.
+
+Execution outcomes are:
+
+- `SUCCESS`: all attempted devices completed successfully.
+- `PARTIAL`: some devices succeeded and others failed.
+- `FAILED`: all attempted devices failed, or the execution raised an exception.
+- `EMPTY`: no devices were available.
+- `RUNNING`: the execution started and has not recorded completion.
+
+An offline ping result is a valid measurement. An SNMP device returning no
+interface samples counts as a failed device collection.
+
+Freshness uses PostgreSQL time and the start of the latest execution.
+After three configured intervals, completed tasks become `stale` and
+running tasks become `stuck`. Future timestamps produce `clock_error`.
+Tasks without a recorded execution report `never_run`.
+
+The endpoint returns HTTP 503 for degraded monitoring or unavailable
+database state. Recent healthy, running, or idle monitoring returns HTTP
+200. A running task has not yet established its current outcome.
+Partial SNMP collection can therefore return HTTP 503 while the worker
+continues collecting successfully from supported devices.
+
+`/health/ready` checks API availability separately. Do not use
+`/health/monitoring` as the API container readiness check.
+
+Only the three collection tasks are covered; correlation jobs are excluded.
+Consecutive failures count `FAILED` executions and reset after other
+completed outcomes. `last_success_at` changes only after `SUCCESS`.
+
+### Laboratory validation
+
+Stop the worker and keep the API running. After the freshness thresholds
+expire, all three tasks should report `stale`, while `/health/ready`
+continues returning HTTP 200.
+
+Start the worker again and allow at least one collection interval plus
+execution time. Verify that every task has a new `started_at`, a completed
+outcome, and recent data. Devices without SNMP support may remain
+`PARTIAL` after recovery.
+
+This stop and recovery scenario was validated locally, alongside a backend
+suite of 624 passing tests with 86.56% coverage.

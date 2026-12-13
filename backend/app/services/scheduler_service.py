@@ -48,6 +48,8 @@ from app.services.latency_alert_service import (
     LatencyAlertService,
 )
 from app.services.monitoring_service import MonitoringService
+from app.services.monitoring_task_execution_service import run_monitored_task
+from app.services.monitoring_task_result import MonitoringTaskResult
 from app.services.snmp_interface_collection_service import (
     collect_snmp_interface_samples,
 )
@@ -105,7 +107,7 @@ async def ping_device_task(device):
     }
 
 
-async def monitor_devices_async():
+async def monitor_devices_async() -> MonitoringTaskResult:
     db: Session = SessionLocal()
 
     try:
@@ -227,17 +229,27 @@ async def monitor_devices_async():
         update_device_status_metrics()
 
         logger.info("Async device monitoring cycle completed")
+        succeeded = sum(device.id in results_by_device_id for device in devices)
+        return MonitoringTaskResult(
+            attempted=len(devices),
+            succeeded=succeeded,
+            failed=len(devices) - succeeded,
+        )
 
     except Exception as e:
         db.rollback()
         logger.error("Async monitoring error: %s", e)
+        raise
 
     finally:
         db.close()
 
 
-def monitor_devices():
-    asyncio.run(monitor_devices_async())
+def monitor_devices() -> MonitoringTaskResult:
+    return run_monitored_task(
+        "monitor_devices",
+        lambda: asyncio.run(monitor_devices_async()),
+    )
 
 
 async def collect_snmp_for_device(device):
@@ -260,7 +272,7 @@ async def collect_snmp_for_device(device):
         }
 
 
-async def collect_snmp_system_snapshots_async():
+async def collect_snmp_system_snapshots_async() -> MonitoringTaskResult:
     db: Session = SessionLocal()
 
     try:
@@ -272,6 +284,7 @@ async def collect_snmp_system_snapshots_async():
         )
 
         devices_by_id = {device.id: device for device in devices}
+        succeeded = 0
 
         for result in snmp_results:
             if isinstance(result, Exception):
@@ -310,6 +323,8 @@ async def collect_snmp_system_snapshots_async():
                 message=(f"SNMP system snapshot collected for device {device.name}"),
             )
 
+            succeeded += 1
+
             logger.info(
                 "SNMP snapshot collected for device %s",
                 device.id,
@@ -318,17 +333,33 @@ async def collect_snmp_system_snapshots_async():
         db.commit()
 
         logger.info("Async SNMP snapshot cycle completed")
+        return MonitoringTaskResult(
+            attempted=len(devices),
+            succeeded=succeeded,
+            failed=len(devices) - succeeded,
+        )
 
     except Exception as e:
         db.rollback()
         logger.error("SNMP scheduler error: %s", e)
+        raise
 
     finally:
         db.close()
 
 
-def collect_snmp_system_snapshots():
-    asyncio.run(collect_snmp_system_snapshots_async())
+def collect_snmp_system_snapshots() -> MonitoringTaskResult:
+    return run_monitored_task(
+        "collect_snmp_system_snapshots",
+        lambda: asyncio.run(collect_snmp_system_snapshots_async()),
+    )
+
+
+def tracked_collect_snmp_interface_samples() -> MonitoringTaskResult:
+    return run_monitored_task(
+        "collect_snmp_interface_samples",
+        collect_snmp_interface_samples,
+    )
 
 
 async def broadcast_dashboard_overview():
@@ -432,7 +463,7 @@ def start_scheduler():
     )
 
     scheduler.add_job(
-        collect_snmp_interface_samples,
+        tracked_collect_snmp_interface_samples,
         "interval",
         seconds=settings.SNMP_INTERVAL_SECONDS,
         id="collect_snmp_interface_samples",

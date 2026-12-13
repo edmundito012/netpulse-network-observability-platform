@@ -408,11 +408,11 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-12-13 15:07 UTC_
+_Last automation run: 2026-12-13 17:11 UTC_
 
 ### ✅ Automated Quality
 
-- **Tests:** 567 passed
+- **Tests:** 624 passed
 - **Warnings:** 2
 - **CI:** GitHub Actions
 - **Security:** CodeQL
@@ -420,7 +420,8 @@ _Last automation run: 2026-12-13 15:07 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- ✨ **worker** — separate monitoring from API lifecycle
+- ✨ **monitoring** — persist collection task health
+- ✨ **worker** — separate monitoring from API lifecycle (#88)
 - 🧪 **dashboard** — automate interface traffic browser checks (#87)
 - ✨ **dashboard** — display SNMP interface traffic (#86)
 - ✨ **api** — expose interface traffic freshness (#85)
@@ -429,7 +430,6 @@ _Last automation run: 2026-12-13 15:07 UTC_
 - 🐛 **docker** — forward shutdown signals to backend (#82)
 - ✨ **lab** — add SNMP simulation agent (#81)
 - ✨ **lab** — add reproducible real-device workflow (#80)
-- ✨ **monitoring** — confirm device status transitions (#79)
 
 ### 📸 Automated Screenshots
 
