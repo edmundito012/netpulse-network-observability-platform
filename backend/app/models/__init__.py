@@ -41,6 +41,7 @@ from app.models.incident_timeline_event import (
     IncidentTimelineEvent,
     IncidentTimelineEventType,
 )
+from app.models.monitoring_task_state import MonitoringTaskState
 from app.models.notification_log import (
     NotificationLog,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "IncidentTimelineActorType",
     "IncidentTimelineEvent",
     "IncidentTimelineEventType",
+    "MonitoringTaskState",
     "NotificationLog",
     "User",
     "UserRole",

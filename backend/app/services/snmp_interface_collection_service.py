@@ -9,10 +9,11 @@ from app.repositories.device_repository import DeviceRepository
 from app.repositories.device_snmp_interface_sample_repository import (
     DeviceSNMPInterfaceSampleRepository,
 )
+from app.services.monitoring_task_result import MonitoringTaskResult
 from app.services.snmp_interface_service import SNMPInterfaceService
 
 
-async def collect_snmp_interface_samples_async() -> None:
+async def collect_snmp_interface_samples_async() -> MonitoringTaskResult:
     with SessionLocal() as db:
         devices = [
             (device.id, str(device.ip_address))
@@ -21,12 +22,16 @@ async def collect_snmp_interface_samples_async() -> None:
 
     semaphore = asyncio.Semaphore(8)
 
-    async def collect(device_id: int, ip_address: str) -> None:
+    async def collect(device_id: int, ip_address: str) -> bool:
         async with semaphore:
             try:
                 interfaces = await SNMPInterfaceService.get_interfaces(ip_address)
                 if not interfaces:
-                    return
+                    logger.info(
+                        "SNMP interface collection returned no samples for device %s",
+                        device_id,
+                    )
+                    return False
 
                 collected_at = datetime.now(UTC)
                 with SessionLocal() as db:
@@ -43,17 +48,25 @@ async def collect_snmp_interface_samples_async() -> None:
                     device_id,
                     len(interfaces),
                 )
+                return True
             except Exception as error:
                 logger.info(
                     "SNMP interface collection unavailable for device %s: %s",
                     device_id,
                     error,
                 )
+                return False
 
-    await asyncio.gather(
+    results = await asyncio.gather(
         *(collect(device_id, ip_address) for device_id, ip_address in devices)
+    )
+    succeeded = sum(results)
+    return MonitoringTaskResult(
+        attempted=len(devices),
+        succeeded=succeeded,
+        failed=len(devices) - succeeded,
     )
 
 
-def collect_snmp_interface_samples() -> None:
-    asyncio.run(collect_snmp_interface_samples_async())
+def collect_snmp_interface_samples() -> MonitoringTaskResult:
+    return asyncio.run(collect_snmp_interface_samples_async())
