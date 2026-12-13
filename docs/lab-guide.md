@@ -377,3 +377,24 @@ may remain unavailable until two comparable samples have been collected.
 
 The access token is kept in page memory. Reloading or closing the page ends
 the dashboard session. Sign out clears the token and displayed device data.
+
+## Interface traffic browser tests
+
+The dashboard browser tests run in headless Chromium with intercepted API
+responses. They require no running backend, database, or real credentials.
+
+From the repository root:
+
+    uv run --directory backend --group e2e playwright install chromium
+    uv run --directory backend --group e2e pytest browser_tests/traffic_browser.py -v
+
+Coverage includes login, logout, device selection, refresh, zero and missing
+rates, freshness flags, expired sessions, retry after server errors, safe
+text rendering, and session loss after a page reload.
+
+These tests exercise the dashboard JavaScript with simulated API responses.
+HTTP API tests and laboratory checks validate the backend separately.
+
+GitHub Actions runs them as the Backend CI / Browser tests job.
+The browser test file is executed explicitly and is not collected by the
+default backend test command.
