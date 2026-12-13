@@ -520,3 +520,23 @@ outcome, and recent data. Devices without SNMP support may remain
 
 This stop and recovery scenario was validated locally, alongside a backend
 suite of 624 passing tests with 86.56% coverage.
+
+## Monitoring health dashboard
+
+The overview at `/portfolio` displays API readiness separately from the
+health of ping, SNMP system, and SNMP interface collection.
+
+The monitoring panel shows each task's health, latest start time, and
+device success and failure counts. HTTP 503 monitoring responses retain
+their task details so partial collection and overdue tasks remain visible.
+
+Checks run when the page opens and when Refresh monitoring is selected.
+The panel displays the server check timestamp; it does not refresh
+automatically or trigger collection. Requests time out after eight seconds.
+
+If monitoring cannot be read, previous task rows are cleared and an
+unavailable message is shown. API readiness is checked independently.
+
+Browser tests intercept the APIs and cover healthy, partial, failed,
+overdue, stuck, missing, clock-error, running, and idle states, along with
+connection failure, retry, invalid task lists, and separate API readiness.

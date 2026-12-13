@@ -452,6 +452,48 @@ PORTFOLIO_HTML = """
                 grid-template-columns: 1fr;
             }
         }
+
+        #monitoring-panel table {
+            border-collapse: collapse;
+            border-spacing: 0;
+            min-width: 700px;
+        }
+        #monitoring-panel caption {
+            text-align: left;
+            color: #a9bed1;
+            padding: 12px 0;
+        }
+        #monitoring-panel th,
+        #monitoring-panel td {
+            padding: 14px 12px;
+            border-bottom: 1px solid #2a4057;
+        }
+        #monitoring-panel th {
+            color: #a9bed1;
+            font-size: 0.9rem;
+        }
+        #monitoring-refresh {
+            background: #86c7ff;
+            color: #081322;
+            border: 1px solid #86c7ff;
+            border-radius: 10px;
+            font: inherit;
+        }
+        #monitoring-refresh:hover {
+            background: #b0daff;
+        }
+        #monitoring-refresh:focus-visible {
+            outline: 3px solid #ffffff;
+            outline-offset: 3px;
+        }
+        #monitoring-refresh:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+        #monitoring-checked {
+            color: #a9bed1;
+        }
+
     </style>
 </head>
 
@@ -484,6 +526,42 @@ PORTFOLIO_HTML = """
                 Interface Traffic &rarr;
             </a>
         </nav>
+
+        <section class="panel" id="monitoring-panel"
+                 aria-labelledby="monitoring-title"
+                 style="padding: 24px; margin: 20px 0;">
+            <h2 class="panel-title" id="monitoring-title">Monitoring health</h2>
+            <p id="monitoring-api">API availability: checking</p>
+            <p id="monitoring-summary" role="status" aria-live="polite">
+                Checking collection tasks
+            </p>
+            <button type="button" id="monitoring-refresh"
+                    style="padding: 10px 16px; cursor: pointer;">
+                Refresh monitoring
+            </button>
+            <div style="overflow-x: auto; margin-top: 16px;">
+                <table style="width: 100%; text-align: left; border-spacing: 12px;">
+                    <caption>Latest collection task executions</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Task</th>
+                            <th scope="col">Health</th>
+                            <th scope="col">Last started</th>
+                            <th scope="col">Devices: success / attempted</th>
+                            <th scope="col">Failed devices</th>
+                        </tr>
+                    </thead>
+                    <tbody id="monitoring-rows"></tbody>
+                </table>
+            </div>
+            <p id="monitoring-checked">No monitoring check completed yet.</p>
+            <p>
+                Results describe collection tasks. An offline ping is a valid
+                measurement. Refresh reads stored states without triggering
+                collection. Status is evaluated at each refresh.
+            </p>
+        </section>
+
         <section class="hero-grid">
             <article class="panel health-panel">
                 <div>
@@ -1084,7 +1162,7 @@ PORTFOLIO_HTML = """
 
             apiStatus.innerHTML = `
                 <span class="status-dot"></span>
-                NetPulse Operational
+                Overview loaded
             `;
 
             document.body.dataset.dashboardReady = "true";
@@ -1103,13 +1181,152 @@ PORTFOLIO_HTML = """
 
                 apiStatus.innerHTML = `
                     <span class="status-dot"></span>
-                    NetPulse Demo Mode
+                    Overview unavailable
                 `;
             })
             .finally(() => {
                 document.body.dataset.dashboardReady = "true";
             });
     </script>
+
+    <script>
+    (() => {
+        const labels = {
+            monitor_devices: "Device ping",
+            collect_snmp_system_snapshots: "SNMP system",
+            collect_snmp_interface_samples: "SNMP interfaces"
+        };
+        const healthLabels = {
+            healthy: "Healthy",
+            partial: "Partial collection",
+            failed: "Failed",
+            stale: "Overdue",
+            stuck: "Running too long",
+            never_run: "Not yet run",
+            clock_error: "Clock error",
+            running: "Running: outcome pending",
+            idle: "Idle: no devices",
+            invalid: "Invalid state"
+        };
+        const summaryLabels = {
+            healthy: "Collection tasks healthy",
+            degraded: "Collection needs attention",
+            running: "Collection running: outcome pending",
+            idle: "Collection idle: no devices"
+        };
+        const rows = document.getElementById("monitoring-rows");
+        const summary = document.getElementById("monitoring-summary");
+        const button = document.getElementById("monitoring-refresh");
+        const checked = document.getElementById("monitoring-checked");
+
+        async function probe(url) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
+            try {
+                const response = await fetch(url, {
+                    signal: controller.signal,
+                    cache: "no-store"
+                });
+                if (response.status !== 200 && response.status !== 503) {
+                    throw new Error("Unexpected health response");
+                }
+                return {status: response.status, data: await response.json()};
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        function dateText(value) {
+            if (!value) return "Not yet run";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime())
+                ? "Unknown timestamp" : date.toLocaleString();
+        }
+
+        function countText(value) {
+            return Number.isInteger(value) && value >= 0 ? String(value) : "?";
+        }
+
+        async function updateApi() {
+            const element = document.getElementById("monitoring-api");
+            try {
+                const result = await probe("/health/ready");
+                element.textContent =
+                    result.status === 200 && result.data.status === "ready"
+                        ? "API availability: ready"
+                        : "API availability: not ready";
+            } catch {
+                element.textContent = "API availability: unavailable";
+            }
+        }
+
+        async function updateCollection() {
+            try {
+                const result = await probe("/health/monitoring");
+                const data = result.data;
+                if (data.status === "unavailable") {
+                    throw new Error("Monitoring unavailable");
+                }
+                if (!Object.hasOwn(summaryLabels, data.status)
+                    || !Array.isArray(data.tasks)
+                    || data.tasks.length !== 3
+                    || new Set(data.tasks.map(task => task.task_name)).size !== 3
+                    || data.tasks.some(task =>
+                        !Object.hasOwn(labels, task.task_name)
+                        || !Object.hasOwn(healthLabels, task.health))) {
+                    throw new Error("Invalid monitoring response");
+                }
+
+                rows.replaceChildren();
+                for (const task of data.tasks) {
+                    const row = document.createElement("tr");
+                    const values = [
+                        labels[task.task_name],
+                        healthLabels[task.health],
+                        dateText(task.started_at),
+                        countText(task.succeeded_count) + " / "
+                            + countText(task.attempted_count),
+                        countText(task.failed_count)
+                    ];
+                    for (const value of values) {
+                        const cell = document.createElement("td");
+                        cell.textContent = value;
+                        row.appendChild(cell);
+                    }
+                    rows.appendChild(row);
+                }
+                summary.textContent = summaryLabels[data.status];
+                summary.style.color = data.status === "degraded"
+                    ? "#f8ca62" : "#cfe5f5";
+                checked.textContent =
+                    "Server check: " + dateText(data.checked_at)
+                    + ". Refresh to re-evaluate.";
+            } catch {
+                rows.replaceChildren();
+                summary.textContent =
+                    "Monitoring status unavailable. Please retry.";
+                summary.style.color = "#f8ca62";
+                checked.textContent =
+                    "No current monitoring result. Previous rows cleared.";
+            }
+        }
+
+        async function refresh() {
+            if (button.disabled) return;
+            button.disabled = true;
+            summary.textContent = "Checking collection tasks";
+            try {
+                await Promise.all([updateApi(), updateCollection()]);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        button.addEventListener("click", refresh);
+        refresh();
+    })();
+    </script>
+
 </body>
 </html>
 """
