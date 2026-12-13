@@ -21,3 +21,10 @@ def get_device_state(device_id: int):
 def get_all_device_states():
     with device_state_lock:
         return device_state_cache.copy()
+
+
+def replace_device_states(states: dict) -> None:
+    """Replace the complete snapshot, removing deleted devices."""
+    with device_state_lock:
+        device_state_cache.clear()
+        device_state_cache.update(states)

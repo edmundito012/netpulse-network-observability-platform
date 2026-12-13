@@ -138,10 +138,10 @@ try {
     Write-Host "Starting NetPulse backend..."
 
     if ($NoBuild) {
-        docker compose --profile lab up -d backend
+        docker compose --profile lab up -d backend worker
     }
     else {
-        docker compose --profile lab up -d --build backend
+        docker compose --profile lab up -d --build backend worker
     }
 
     if ($LASTEXITCODE -ne 0) {
@@ -166,6 +166,27 @@ try {
 
     if ($backendHealth -ne "healthy") {
         throw "The backend did not become healthy before the timeout."
+    }
+
+    Write-Host "Waiting for monitoring worker..."
+    $deadline = (Get-Date).AddSeconds($HealthTimeoutSeconds)
+
+    do {
+        Start-Sleep -Seconds 3
+
+        $workerHealth = docker inspect `
+            --format="{{.State.Health.Status}}" `
+            netpulse-worker `
+            2>$null
+
+        Write-Host "Worker: $workerHealth"
+    } until (
+        $workerHealth -eq "healthy" `
+        -or (Get-Date) -ge $deadline
+    )
+
+    if ($workerHealth -ne "healthy") {
+        throw "The worker did not become healthy before the timeout."
     }
 
     $readiness = Invoke-RestMethod `

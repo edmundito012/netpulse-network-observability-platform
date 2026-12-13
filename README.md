@@ -250,6 +250,18 @@ published UDP port is restricted to `127.0.0.1:1161`.
 See [the SNMP laboratory guide](docs/lab-guide.md#snmp-simulation-laboratory)
 for registration, OIDs, network configuration, and validation.
 
+### API and monitoring processes
+
+Docker Compose runs the API and monitoring worker as separate services.
+The worker owns periodic ping, SNMP collection, and optional correlation.
+The API refreshes its caches from PostgreSQL and sends WebSocket updates.
+
+API readiness checks database access independently of worker availability.
+Worker metrics are available inside Docker at `http://worker:9101/metrics`.
+A PostgreSQL advisory lock limits monitoring to one worker per database.
+
+See [worker operation and limitations](docs/lab-guide.md#separate-api-and-monitoring-worker).
+
 ## Local Backend Development
 
 Create and activate a Python virtual environment.
@@ -475,7 +487,7 @@ Current limitations include:
 * no Kubernetes deployment;
 * no long-term time-series storage strategy;
 * limited real-device integration evidence;
-* background workers currently share the application lifecycle;
+* monitoring uses a single worker without distributed scheduling;
 * production availability and recovery objectives are not yet defined.
 
 These limitations are being addressed incrementally through documented and tested changes.
@@ -485,7 +497,7 @@ These limitations are being addressed incrementally through documented and teste
 Near-term priorities:
 
 * complete reproducible Docker environment;
-* separate API and background-worker processes;
+* improve worker failure detection and monitoring freshness;
 * version the public API;
 * improve integration and migration testing;
 * add a reproducible SNMP simulation laboratory;
