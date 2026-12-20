@@ -594,3 +594,99 @@ def test_invalid_device_id_does_not_request_scores(ui, value):
     expect(page.locator("#overview-device")).to_be_enabled()
     assert requests == []
     expect(page.locator("#health-score-quality")).to_contain_text("Device #3")
+
+
+@pytest.mark.parametrize(
+    "score,color,state_name",
+    [
+        (0, "rgb(255, 133, 133)", "poor"),
+        (59, "rgb(255, 133, 133)", "poor"),
+        (60, "rgb(248, 202, 98)", "warning"),
+        (79, "rgb(248, 202, 98)", "warning"),
+        (80, None, "good"),
+        (100, None, "good"),
+    ],
+)
+def test_score_visual_thresholds(ui, score, color, state_name):
+    page, state = ui
+    configure_measured_overview(state)
+    for path, field, _ in SCORE_CARDS:
+        state["overview"][path]["data"][field] = score
+
+    open_page(page)
+    button = page.get_by_role("button", name="Refresh overview", exact=True)
+    expect(button).to_be_enabled()
+
+    if color is None:
+        color = page.evaluate(
+            """() => {
+                const probe = document.createElement("span");
+                probe.style.color = "var(--green)";
+                document.body.append(probe);
+                const color = getComputedStyle(probe).color;
+                probe.remove();
+                return color;
+            }"""
+        )
+
+    for _, _, element in SCORE_CARDS:
+        expect(page.locator(f"#{element}")).to_have_css("color", color)
+        expect(page.locator(f"#{element}")).to_have_attribute(
+            "data-score-state", state_name
+        )
+
+    for name in ("gaming", "streaming", "video"):
+        expect(page.locator(f"#{name}-status")).to_have_css("color", color)
+        expect(page.locator(f"#{name}-progress")).to_have_css("background-color", color)
+    expect(page.locator("#health-grade")).to_have_css("color", color)
+    expect(page.locator("#ring-value")).to_have_css("color", color)
+    assert color in page.locator("#health-ring").evaluate(
+        "element => getComputedStyle(element).backgroundImage"
+    )
+
+
+def test_unavailable_visuals_fit_and_recover(ui):
+    page, state = ui
+    configure_measured_overview(state)
+    open_page(page)
+    button = page.get_by_role("button", name="Refresh overview", exact=True)
+    expect(button).to_be_enabled()
+
+    for path, _, _ in SCORE_CARDS:
+        state["overview"][path]["status"] = 500
+    button.click()
+    expect(button).to_be_enabled()
+
+    for _, _, element in SCORE_CARDS:
+        expect(page.locator(f"#{element}")).to_have_text("Unavailable")
+        expect(page.locator(f"#{element}")).to_have_attribute(
+            "data-score-state", "unavailable"
+        )
+
+    expect(page.locator(".health-score span:last-child")).to_be_hidden()
+    expect(page.locator("#ring-value")).to_have_css("font-size", "19px")
+    expect(page.locator("#ring-value")).to_have_css(
+        "color",
+        page.locator("#health-grade").evaluate(
+            "element => getComputedStyle(element).color"
+        ),
+    )
+    bounds = page.locator("#ring-value").bounding_box()
+    ring = page.locator("#health-ring").bounding_box()
+    assert bounds is not None and ring is not None
+    assert bounds["x"] >= ring["x"] + 16
+    assert bounds["x"] + bounds["width"] <= ring["x"] + ring["width"] - 16
+
+    configure_measured_overview(state)
+    button.click()
+    expect(button).to_be_enabled()
+
+    expect(page.locator(".health-score span:last-child")).to_be_visible()
+    expect(page.locator("#ring-value")).to_have_text("72")
+    expect(page.locator("#ring-value")).to_have_css("font-size", "42px")
+    expect(page.locator("#health-score")).to_have_attribute(
+        "data-score-state", "warning"
+    )
+    expect(page.locator("#streaming-score")).to_have_attribute(
+        "data-score-state", "good"
+    )

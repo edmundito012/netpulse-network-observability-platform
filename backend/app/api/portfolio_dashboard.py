@@ -247,6 +247,18 @@ PORTFOLIO_HTML = """
             font-weight: 800;
         }
 
+
+        #ring-value[data-score-state="unavailable"] {
+            font-size: 19px;
+            line-height: 1.4;
+            letter-spacing: normal;
+        }
+
+        #health-score[data-score-state="unavailable"] {
+            font-size: 24px;
+            letter-spacing: normal;
+        }
+
         .score-ring-label {
             color: var(--muted);
             font-size: 13px;
@@ -1032,7 +1044,32 @@ PORTFOLIO_HTML = """
             }
         }
 
+        function scoreAppearance(data, field, ids, progressId = null) {
+            const missing = data === null || data.available === false;
+            const score = missing ? null : data[field];
+            const color = missing ? "var(--muted)"
+                : score >= 80 ? "var(--green)"
+                : score >= 60 ? "#f8ca62" : "#ff8585";
+            for (const id of ids) {
+                const element = document.getElementById(id);
+                element.style.color = color;
+                element.dataset.scoreState = missing ? "unavailable"
+                    : score >= 80 ? "good"
+                    : score >= 60 ? "warning" : "poor";
+            }
+            if (progressId) {
+                document.getElementById(progressId).style.background = color;
+            }
+            return color;
+        }
+
         function updateHealth(data) {
+            const scoreColor = scoreAppearance(
+                data, "health_score",
+                ["health-score", "ring-value", "health-grade"]
+            );
+            document.querySelector(".health-score span:last-child").hidden =
+                data === null || data.available === false;
             scoreProvenance("health-score", data);
 
             if (data === null || data.available === false) {
@@ -1073,7 +1110,7 @@ PORTFOLIO_HTML = """
 
             ring.style.background = `
                 conic-gradient(
-                    var(--green) 0deg ${degrees}deg,
+                    ${scoreColor} 0deg ${degrees}deg,
                     rgba(255, 255, 255, 0.07)
                     ${degrees}deg
                 )
@@ -1081,6 +1118,10 @@ PORTFOLIO_HTML = """
         }
 
         function updateGaming(data) {
+            scoreAppearance(
+                data, "gaming_score",
+                ["gaming-score", "gaming-status"], "gaming-progress"
+            );
             scoreProvenance("gaming-score", data);
 
             if (data === null || data.available === false) {
@@ -1106,6 +1147,10 @@ PORTFOLIO_HTML = """
         }
 
         function updateStreaming(data) {
+            scoreAppearance(
+                data, "streaming_score",
+                ["streaming-score", "streaming-status"], "streaming-progress"
+            );
             scoreProvenance("streaming-score", data);
 
             if (data === null || data.available === false) {
@@ -1136,6 +1181,10 @@ PORTFOLIO_HTML = """
         }
 
         function updateVideo(data) {
+            scoreAppearance(
+                data, "video_call_score",
+                ["video-score", "video-status"], "video-progress"
+            );
             scoreProvenance("video-score", data);
 
             if (data === null || data.available === false) {
