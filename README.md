@@ -408,7 +408,7 @@ Technical documentation:
 
 Generated automatically from tests, commits, and screenshots.
 
-_Last automation run: 2026-12-13 21:58 UTC_
+_Last automation run: 2026-12-20 19:37 UTC_
 
 ### ✅ Automated Quality
 
@@ -420,7 +420,8 @@ _Last automation run: 2026-12-13 21:58 UTC_
 
 ### 🧠 Recent Engineering Milestones
 
-- ✨ **dashboard** — add explicit score device selection
+- 🐛 **dashboard** — align score colors and unavailable layout
+- ✨ **dashboard** — add explicit score device selection (#94)
 - ✨ **snmp** — configure collection per device (#93)
 - ✨ **scores** — calculate measured scores with data quality (#92)
 - 🐛 **dashboard** — replace fallback scores with unavailable states (#91)
@@ -429,7 +430,6 @@ _Last automation run: 2026-12-13 21:58 UTC_
 - ✨ **worker** — separate monitoring from API lifecycle (#88)
 - 🧪 **dashboard** — automate interface traffic browser checks (#87)
 - ✨ **dashboard** — display SNMP interface traffic (#86)
-- ✨ **api** — expose interface traffic freshness (#85)
 
 ### 📸 Automated Screenshots
 
